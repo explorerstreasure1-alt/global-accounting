@@ -1,0 +1,19 @@
+node_modules/
+.next/
+data/*.json
+data/yedekler/
+.env.local
+.env
+*.log
+
+# Tur: derleme onbellegi
+*.tsbuildinfo
+
+# Tur: gecici test araclari ciktisi (ekran goruntuleri, Z-Raporu PDF/JPG)
+.playwright-mcp/
+
+# Tur: kokte kalan test artigi (4 sahte "kayitlar" dosyasi)
+/.json
+
+# Tur: eski baslatici yedegi
+*.yedek
