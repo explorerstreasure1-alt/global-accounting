@@ -158,17 +158,25 @@ export function waNormalize(telefon: string, ulke?: CountryCode): string {
   const dogrulanan2 = parsePhoneNumberFromString(ham);
   if (dogrulanan2 && dogrulanan2.isValid()) return dogrulanan2.number.replace(/\D/g, "");
 
-  // Son sezgisel yedek: baştaki 0 atılıp ülke kodu eklenemezse olduğu gibi dön.
+  // Son sezgisel yedek: ülke ipucu varsa baştaki 0'ı atıp ülke kodunu ekle.
   let d = ham.replace(/\D/g, "");
   if (!d) return "";
   if (d.startsWith("00")) {
     d = d.slice(2);
-  } else if (d.startsWith("0") && ulke) {
+  } else if (d.startsWith("0")) {
+    // Ülke ipucu yoksa "0..." wa.me'de ülke kodu sanılır ve mesaj gitmez.
+    // Geçersiz bağlantı üretmek yerine boş dön (çağıran tarafta uyarı gösterilir).
+    if (!ulke) return "";
     try {
       d = getCountryCallingCode(ulke) + d.replace(/^0+/, "");
     } catch {
-      /* yoksay */
+      return "";
     }
+  } else if (!ulke && d.length < 11) {
+    // Ülke ipucu yokken 8-10 haneli yerel yazım (ör. "(212) 555-1234") wa.me'de
+    // ülke kodu sanılıp yanlış kişiye gidebilir; reddet. 11+ hane uluslararası
+    // yazım kabul edilir (ör. "905522678192").
+    return "";
   }
   return d;
 }
@@ -181,10 +189,30 @@ export function waUlkeISO(gonderenNo: string): CountryCode | undefined {
   return undefined;
 }
 
+/** Dil → ülke ipucu. Yalnızca işletme WhatsApp numarası kayıtlı değilken kullanılır;
+ *  böylece "0552..." gibi yerel numaralar da geçerli wa.me bağlantısına çevrilir. */
+const DIL_ULKE: Record<string, CountryCode> = {
+  tr: "TR",
+  de: "DE",
+  fr: "FR",
+  es: "ES",
+  ar: "SA",
+  fa: "IR",
+  he: "IL",
+  ku: "TR",
+  ru: "RU",
+};
+
+/** Numara biçimi için ülke ipucu: önce gönderen numara, yoksa seçili dil. */
+export function waUlkeCoz(gonderenNo: string, locale?: string): CountryCode | undefined {
+  return waUlkeISO(gonderenNo) ?? (locale ? DIL_ULKE[locale] : undefined);
+}
+
 /** Müşteri telefonundan wa.me sohbet linki (bulunamaz numaralara null). */
 export function waLink(telefon: string, metin: string, ulke?: CountryCode): string | null {
   const rakam = waNormalize(telefon, ulke);
-  if (rakam.length < 10) return null;
+  // E.164: 8-15 hane, başında ülke kodu (0 ile başlayan yerel numara geçersiz).
+  if (rakam.length < 8 || rakam.length > 15 || rakam.startsWith("0")) return null;
   return `https://wa.me/${rakam}?text=${encodeURIComponent(metin.trim())}`;
 }
 

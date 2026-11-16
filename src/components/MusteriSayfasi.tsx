@@ -5,13 +5,17 @@ import { useRouter } from "next/navigation";
 import type { AktifZiyaret, Musteri, Ziyaret } from "@/lib/types";
 import { formatDate, formatMoneyLocale, toISODate } from "@/lib/format";
 import { useT } from "@/lib/i18n";
-import { waGonderenOnay, waLink, waMesajKur, waUlkeISO, yerelAyarDoldur, ziyaretKodu } from "@/lib/wa-mesaj";
+import { waGonderenOnay, waLink, waMesajKur, waUlkeCoz, yerelAyarDoldur, ziyaretKodu } from "@/lib/wa-mesaj";
 import { maskAd, maskSoyad, maskTelefon } from "@/lib/gizlilik";
 import { GlobalBar } from "./GlobalBar";
 import { I } from "./ui-icon";
 
 type Filtre = "tum" | "bugun" | "tekrar" | "buay" | "uzun" | "borclu";
 type WaAyar = { dukkan: string; alindi: string; hazir: string; yorumLink: string; gonderen: string };
+
+/** Detay (göz açmadan çözülebilir) müşteri kaydı: tam telefon/ad. Liste vitrini maskeliydi. */
+type TamKayit = { ad: string; soyad: string; telefon: string };
+type TamMap = Record<string, TamKayit>;
 
 function gunFarki(tarih: string): number {
   const simdi = new Date();
@@ -37,6 +41,7 @@ export function MusteriSayfasi() {
   const [detayId, setDetayId] = useState<string | null>(null);
   const [detayDuzenle, setDetayDuzenle] = useState(false);
   const [mesgul, setMesgul] = useState(false);
+  const [waHata, setWaHata] = useState<string | null>(null);
   const [wa, setWa] = useState<WaAyar>({ dukkan: "", alindi: "", hazir: "", yorumLink: "", gonderen: "" });
 
   /** Gönderen no kayıtlıysa açılıştan önce onay sorar; olay varsa iptalde durdurur. */
@@ -44,6 +49,33 @@ export function MusteriSayfasi() {
     const ok = waGonderenOnay(wa.gonderen, t("wa_gonderenOnay").replace("{n}", wa.gonderen));
     if (!ok && e) e.preventDefault();
     return ok;
+  }
+
+  /** Mesaj hatasını kısa süre göster (sessiz başarısızlık olmasın). */
+  useEffect(() => {
+    if (!waHata) return;
+    const h = setTimeout(() => setWaHata(null), 4500);
+    return () => clearTimeout(h);
+  }, [waHata]);
+
+  /** Popup engellendiğinde veya mesaj kurulamadığında pencereyi güvenle kapat. */
+  function pencereKapat(p: Window | null) {
+    try {
+      p?.close();
+    } catch {
+      /* yoksay */
+    }
+  }
+
+  /** Yeni sekme aç (tıklama anında açılmalı; await sonrası popup engellenir). */
+  function pencereAc(): Window | null {
+    try {
+      const p = window.open("", "_blank");
+      if (p) p.opener = null;
+      return p;
+    } catch {
+      return null;
+    }
   }
   const [tam, setTam] = useState<Record<string, { ad: string; soyad: string; telefon: string }>>({});
   const [acik, setAcik] = useState<Record<string, boolean>>({});
@@ -220,13 +252,13 @@ export function MusteriSayfasi() {
     return waLink(
       m.telefon,
       waMesajKur("alindi", { ad: `${m.ad} ${m.soyad}`.trim(), hizmet: m.sonHizmet || "", dukkan: wa.dukkan, kod: "" }, locale, wa.alindi),
-      waUlkeISO(wa.gonderen),
+      waUlkeCoz(wa.gonderen, locale),
     );
   }
 
   function yorumHrefListe(m: Musteri): string | null {
     if (!wa.yorumLink || !m.telefon.replace(/\D/g, "")) return null;
-    return waLink(m.telefon, waMesajKur("yorum", { ad: `${m.ad} ${m.soyad}`.trim(), dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeISO(wa.gonderen));
+    return waLink(m.telefon, waMesajKur("yorum", { ad: `${m.ad} ${m.soyad}`.trim(), dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeCoz(wa.gonderen, locale));
   }
 
   async function geriAl(id: string) {
@@ -242,53 +274,75 @@ export function MusteriSayfasi() {
     // Onay ve yeni sekme, tıklama anında (ilk await'ten ÖNCE) açılmalı; aksi halde
     // tarayıcı popup engelleyicisi WhatsApp penceresini bloklar ve mesaj gitmez.
     const onay = gonderOnay();
-    const pencere = onay ? window.open("", "_blank") : null;
+    const pencere = onay ? pencereAc() : null;
     setMesgul(true);
+    setWaHata(null);
     try {
-      await fetch("/api/ziyaretler", {
+      const r = await fetch("/api/ziyaretler", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: a.id, durum: "hazir" }),
       });
-      // Vitrin numarası yıldızlıdır; mesaj karttaki tam numaraya gider.
-      let tel = a.telefon;
+      if (!r.ok) {
+        pencereKapat(pencere);
+        setWaHata(t("wa_msgFailed"));
+        return;
+      }
+      if (!onay) return;
+
+      // Vitrin numarası yıldızlıdır; mesaj karttaki tam numaraya ve tam ada gider.
+      let tel = "";
       let adSoyad = `${a.ad} ${a.soyad}`.trim();
       try {
-        const r = await fetch(`/api/musteriler/${a.musteriId}`);
-        const j = await r.json();
-        if (j.musteri && String(j.musteri.telefon ?? "").replace(/\D/g, "").length >= 10) {
-          tel = j.musteri.telefon;
-          adSoyad = `${j.musteri.ad} ${j.musteri.soyad}`.trim() || adSoyad;
+        const mr = await fetch(`/api/musteriler/${a.musteriId}`);
+        const j = mr.ok ? await mr.json() : null;
+        if (j?.musteri) {
+          tel = String(j.musteri.telefon ?? "");
+          adSoyad = `${j.musteri.ad ?? ""} ${j.musteri.soyad ?? ""}`.trim() || adSoyad;
         }
       } catch {
-        /* vitrin verisiyle devam */
+        /* aşağıda geçersiz numara uyarısı verilir */
       }
-      const link = tel.replace(/\D/g, "").length >= 10
-        ? waLink(
-            tel,
-            waMesajKur("hazir", { ad: adSoyad, hizmet: a.hizmet, dukkan: wa.dukkan, kod: "" }, locale, wa.hazir),
-            waUlkeISO(wa.gonderen),
-          )
-        : null;
-      await yukle();
-      if (onay && link) {
-        if (pencere) pencere.location.href = link;
-        else window.location.href = link;
-      } else if (pencere) {
-        pencere.close();
+      const link = waLink(
+        tel,
+        waMesajKur("hazir", { ad: adSoyad, hizmet: a.hizmet, dukkan: wa.dukkan, kod: "" }, locale, wa.hazir),
+        waUlkeCoz(wa.gonderen, locale),
+      );
+      if (!link) {
+        pencereKapat(pencere);
+        setWaHata(t("wa_msgNoPhone"));
+        return;
       }
+      if (pencere) pencere.location.href = link;
+      else window.location.assign(link);
+    } catch {
+      pencereKapat(pencere);
+      setWaHata(t("wa_msgFailed"));
     } finally {
       setMesgul(false);
+      await yukle();
     }
   }
 
   async function teslimEt(id: string) {
-    await fetch("/api/ziyaretler", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, durum: "teslim" }),
-    });
-    await yukle();
+    setMesgul(true);
+    setWaHata(null);
+    try {
+      const r = await fetch("/api/ziyaretler", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, durum: "teslim" }),
+      });
+      if (!r.ok) {
+        setWaHata(t("wa_msgFailed"));
+        return;
+      }
+      await yukle();
+    } catch {
+      setWaHata(t("wa_msgFailed"));
+    } finally {
+      setMesgul(false);
+    }
   }
 
   async function etiketAcListe(musteriId: string) {
@@ -448,7 +502,7 @@ export function MusteriSayfasi() {
                           <span className="block text-xs font-bold text-rose-700">{t("mus_borc")}: {fm(m.borc)}</span>
                         ) : null}
                       </span>
-                      <SatirIslem m={m} />
+                      <SatirIslem m={m} tam={tam} setTam={setTam} />
                     </div>
                     <div onClick={() => kartAc(m.id)} className="cursor-pointer rounded-xl px-2 py-2 hover:bg-white/30 lg:hidden">
                       <div className="flex items-center gap-2">
@@ -464,7 +518,7 @@ export function MusteriSayfasi() {
                         </span>
                       </div>
                       <div className="mt-1.5 flex justify-end" onClick={(e) => e.stopPropagation()}>
-                        <SatirIslem m={m} />
+                        <SatirIslem m={m} tam={tam} setTam={setTam} />
                       </div>
                     </div>
                   </div>
@@ -480,6 +534,11 @@ export function MusteriSayfasi() {
           </div>
 
           <aside className="no-print min-w-0 rounded-[28px] bg-black/25 p-4 text-amber-50 backdrop-blur-md">
+            {waHata ? (
+              <p className="mb-2 rounded-xl bg-rose-500/25 px-2.5 py-2 text-xs font-semibold text-rose-100 ring-1 ring-rose-300/40">
+                {waHata}
+              </p>
+            ) : null}
             <p className="font-hand flex items-center gap-2 text-2xl leading-none text-teal-100"><I name="cart" size={22} />{t("cm_islemler")}</p>
             <div className="mt-2 flex gap-1.5 text-xs">
               <span className="rounded-full bg-white/10 px-2.5 py-1">{t("cm_tumu")} ({aktif.length})</span>
@@ -516,8 +575,9 @@ export function MusteriSayfasi() {
                   <div className="mt-1.5 flex gap-1.5">
                     <button
                       type="button"
+                      disabled={mesgul}
                       onClick={() => void teslimEt(a.id)}
-                      className="flex-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20"
+                      className="flex-1 rounded-lg bg-white/10 px-3 py-1.5 text-xs font-semibold hover:bg-white/20 disabled:opacity-50"
                     >
                       {t("cm_teslimUst")}
                     </button>
@@ -537,6 +597,15 @@ export function MusteriSayfasi() {
           locale={locale}
           duzenleAc={detayDuzenle}
           onKapat={() => {
+            // Kartta düzenlenen numara eskiyse göz/WhatsApp önbelleği bayat kalmasın.
+            if (detayId) {
+              setTam((t) => {
+                const n = { ...t };
+                delete n[detayId];
+                return n;
+              });
+              setAcik((a) => ({ ...a, [detayId]: false }));
+            }
             setDetayId(null);
             setDetayDuzenle(false);
             void yukle();
@@ -546,22 +615,39 @@ export function MusteriSayfasi() {
     </div>
   );
 
-  function SatirIslem({ m }: { m: Musteri }) {
-    // Göz açıksa WhatsApp da tam numaraya gider, yoksa vitrindeki yıldızlı veri kullanılır.
+  function SatirIslem({ m, tam, setTam }: { m: Musteri; tam: TamMap; setTam: (v: TamMap | ((p: TamMap) => TamMap)) => void }) {
+    // Göz açılmadan da detay numarasını çöz: satır render olurken /api/musteriler/{id}'den
+    // tam telefon/ad çekilir ve 'tam' önbelleğine yazılır. Bu sayede WA / yıldız / etiket
+    // ikonları göz kapalı iken de çalışır; göz sadece numaranın görünürlüğünü açar/kapatır.
+    const yakalandi = useRef<Set<string>>(new Set());
+    useEffect(() => {
+      if (tam[m.id] || yakalandi.current.has(m.id)) return;
+      yakalandi.current.add(m.id);
+      let iptal = false;
+      fetch(`/api/musteriler/${m.id}`)
+        .then(async (r) => { if (!r.ok) return null; return r.json(); })
+        .then((j) => {
+          if (iptal || !j?.musteri) return;
+          setTam((t) => ({ ...t, [m.id]: { ad: j.musteri.ad ?? "", soyad: j.musteri.soyad ?? "", telefon: j.musteri.telefon ?? "" } }));
+        })
+        .catch(() => {});
+      return () => { iptal = true; };
+    }, [m.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
     const v = tam[m.id];
-    const acikMi = Boolean(acik[m.id] && v);
-    const tel = acikMi ? v.telefon : m.telefon;
-    // Yıldızlı vitrin numarasıyla (4 rakam) WA linki kurulmaz — yanlış kişiye gider. Göz ile açılınca aktif olur.
-    const telTam = tel.replace(/\D/g, "").length >= 10;
-    const adSoyad = acikMi ? `${v.ad} ${v.soyad}`.trim() : `${m.ad} ${m.soyad}`.trim();
+    // Gerçek numara lazily yüklü detaydan, yoksa vitrindeki maskeli veriden.
+    const tel = v ? v.telefon : m.telefon;
+    const adSoyad = v ? `${v.ad} ${v.soyad}`.trim() : `${m.ad} ${m.soyad}`.trim();
+    // 4 haneli maskeleye WA gitmez, bu yüzden eşik 8 (E.164 minimum).
+    const telTam = tel.replace(/\D/g, "").length >= 8;
     // 1) Etiket/yazıcı 2) WA alındı mesajı 3) Yıldız puan mesajı 4) Kartı düzenle.
     const hrefAlindi = telTam ? waLink(
       tel,
       waMesajKur("alindi", { ad: adSoyad, hizmet: m.sonHizmet || "", dukkan: wa.dukkan, kod: "" }, locale, wa.alindi),
-      waUlkeISO(wa.gonderen),
+      waUlkeCoz(wa.gonderen, locale),
     ) : null;
     const hrefYorum = telTam && wa.yorumLink
-      ? waLink(tel, waMesajKur("yorum", { ad: adSoyad, dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeISO(wa.gonderen))
+      ? waLink(tel, waMesajKur("yorum", { ad: adSoyad, dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeCoz(wa.gonderen, locale))
       : null;
     // Yıldız hep görünür: link + tam numara varsa puan mesajı gönderir, yoksa nedenini söyler.
     const yildizNeden = !wa.yorumLink
@@ -674,6 +760,26 @@ function MusteriDetay({ id, wa, locale, onKapat, duzenleAc }: {
     return ok;
   }
 
+  /** Popup engellendiğinde veya mesaj kurulamadığında pencereyi güvenle kapat. */
+  function pencereKapatDetay(p: Window | null) {
+    try {
+      p?.close();
+    } catch {
+      /* yoksay */
+    }
+  }
+
+  /** Yeni sekme aç (tıklama anında; await sonrası açılırsa popup engellenir). */
+  function pencereAcDetay(): Window | null {
+    try {
+      const p = window.open("", "_blank");
+      if (p) p.opener = null;
+      return p;
+    } catch {
+      return null;
+    }
+  }
+
   async function yukle() {
     try {
       const r = await fetch(`/api/musteriler/${id}`);
@@ -770,16 +876,22 @@ function MusteriDetay({ id, wa, locale, onKapat, duzenleAc }: {
     // Onay ve yeni sekme tıklama anında açılır; await sonrası window.open popup
     // engeline takıldığı için "hazır" WhatsApp mesajı gitmiyordu.
     const onay = durum === "hazir" && musteri ? gonderOnayDetay() : false;
-    const pencere = onay ? window.open("", "_blank") : null;
+    const pencere = onay ? pencereAcDetay() : null;
     setMesgul(true);
+    setHata(null);
     try {
-      await fetch("/api/ziyaretler", {
+      const r = await fetch("/api/ziyaretler", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: zid, durum }),
       });
-      // Hazır olunca WhatsApp ile haber ver (PC/mobil uygulamayı, yoksa wa.me webi açar)
-      if (durum === "hazir" && musteri) {
+      if (!r.ok) {
+        pencereKapatDetay(pencere);
+        setHata(t("toast_saveFailed"));
+        return;
+      }
+      // Kullanıcı gönderim onayını iptal ettiyse durum yine de güncellenir, mesaj açılmaz.
+      if (durum === "hazir" && musteri && onay) {
         const z = musteri.ziyaretler.find((x) => x.id === zid);
         const href = waLink(
           musteri.telefon,
@@ -789,20 +901,22 @@ function MusteriDetay({ id, wa, locale, onKapat, duzenleAc }: {
             locale,
             wa.hazir,
           ),
-          waUlkeISO(wa.gonderen),
+          waUlkeCoz(wa.gonderen, locale),
         );
-        await yukle();
-        if (onay && href) {
-          if (pencere) pencere.location.href = href;
-          else window.location.href = href;
-        } else if (pencere) {
-          pencere.close();
+        if (!href) {
+          pencereKapatDetay(pencere);
+          setHata(t("wa_msgNoPhone"));
+          return;
         }
-        return;
+        if (pencere) pencere.location.href = href;
+        else window.location.assign(href);
       }
-      await yukle();
+    } catch {
+      pencereKapatDetay(pencere);
+      setHata(t("toast_saveFailed"));
     } finally {
       setMesgul(false);
+      await yukle();
     }
   }
 
@@ -822,13 +936,13 @@ function MusteriDetay({ id, wa, locale, onKapat, duzenleAc }: {
         locale,
         kind === "hazir" ? wa.hazir : wa.alindi,
       ),
-      waUlkeISO(wa.gonderen),
+      waUlkeCoz(wa.gonderen, locale),
     );
   }
 
   function yorumHref(): string | null {
     if (!musteri || !wa.yorumLink || !musteri.telefon.replace(/\D/g, "")) return null;
-    return waLink(musteri.telefon, waMesajKur("yorum", { ad: `${musteri.ad} ${musteri.soyad}`.trim(), dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeISO(wa.gonderen));
+    return waLink(musteri.telefon, waMesajKur("yorum", { ad: `${musteri.ad} ${musteri.soyad}`.trim(), dukkan: wa.dukkan, link: wa.yorumLink }, locale), waUlkeCoz(wa.gonderen, locale));
   }
 
   if (!musteri) return null;
@@ -934,11 +1048,11 @@ function MusteriDetay({ id, wa, locale, onKapat, duzenleAc }: {
                 </div>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${z.durum === "hazirlaniyor" ? "bg-slate-100 text-slate-800" : z.durum === "hazir" ? "bg-sky-100 text-sky-800" : "bg-emerald-100 text-emerald-800"}`}>{t(z.durum === "hazirlaniyor" ? "mus_processing" : z.durum === "hazir" ? "mus_ready" : "mus_delivered")}</span>
                 {z.durum === "hazirlaniyor" ? (
-                  <button type="button" onClick={() => void durumDegis(z.id, "hazir")} className="shrink-0 rounded-lg bg-sky-700 px-2.5 py-1.5 text-xs font-semibold text-white">
+                  <button type="button" disabled={mesgul} onClick={() => void durumDegis(z.id, "hazir")} className="shrink-0 rounded-lg bg-sky-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                     {t("mus_markReady")}
                   </button>
                 ) : z.durum === "hazir" ? (
-                  <button type="button" onClick={() => void durumDegis(z.id, "teslim")} className="shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white">
+                  <button type="button" disabled={mesgul} onClick={() => void durumDegis(z.id, "teslim")} className="shrink-0 rounded-lg bg-emerald-700 px-2.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
                     {t("mus_markDelivered")}
                   </button>
                 ) : null}
