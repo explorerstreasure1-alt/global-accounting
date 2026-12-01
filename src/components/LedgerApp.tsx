@@ -299,6 +299,9 @@ export function LedgerApp({ initial, trial, sub }: { initial: InitData; trial?: 
       setToast(t("toast_backupRestored"));
     } catch {
       setToast(t("toast_backupFailed"));
+    } finally {
+      // Yedek yüklendikten sonra aynı kutuya başka bir dosya seçilebilsin.
+      if (fileInput.current) fileInput.current.value = "";
     }
   }
 
