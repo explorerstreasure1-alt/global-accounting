@@ -25,7 +25,7 @@ function takipBildir(token: string | undefined, kaynak: "parola" | "kayit") {
 
 export default function GirisPage() {
   const router = useRouter();
-  const { t } = useT();
+  const { t, locale } = useT();
   const [mode, setMode] = useState<"login" | "register" | "forgot">("register");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -238,8 +238,8 @@ export default function GirisPage() {
           </div>
           <button
             onClick={() => {
-              const isTr = document.documentElement.lang === "tr" || navigator.language.startsWith("tr");
-              const isNg = document.documentElement.lang === "en" && navigator.language.startsWith("en-NG");
+              const isTr = locale === "tr";
+              const isNg = locale === "en-NG";
               if (isTr) window.location.href = POLAR_CHECKOUT_URL_TR;
               else if (isNg) window.location.href = POLAR_CHECKOUT_URL_NG;
               else window.location.href = POLAR_CHECKOUT_URL;

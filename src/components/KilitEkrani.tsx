@@ -23,7 +23,7 @@ export function KilitEkrani({
   const [busy, setBusy] = useState(false);
 
   const isTr = locale === "tr" || country === "TR";
-  const isNg = locale === "en" && (country === "NG" || navigator.language.startsWith("en-NG"));
+  const isNg = locale === "en-NG" || country === "NG";
 
   const isSpecial = isTr || isNg;
   const specialPrice = isTr ? "3 USD" : "$2";

@@ -13,7 +13,9 @@ export function Pricing() {
   const { t, locale } = useT();
 
   const isTr = locale === "tr";
-  const isNg = locale === "en" && typeof window !== "undefined" && navigator.language.startsWith("en-NG");
+  const isNg =
+    locale === "en-NG" ||
+    (typeof window !== "undefined" && navigator.language.startsWith("en-NG"));
   // Türkiye özel fiyatı: 3 USD / 150 TL — TR'de ana fiyat TL olarak görünür
   const trPriceUsd = "3 USD";
   const trPriceTl = "₺150";
