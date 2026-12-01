@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient, supabaseConfigured } from "@/lib/supabase/client";
 import { useT } from "@/lib/i18n";
+import { I } from "@/components/ui-icon";
+
+const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
+const POLAR_CHECKOUT_URL_TR = "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
 
 function takipBildir(token: string | undefined, kaynak: "parola" | "kayit") {
   if (!token) return;
@@ -223,6 +227,24 @@ export default function GirisPage() {
           G {t("giris_google")}
         </button>
         ) : null}
+
+        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">{t("trial_title") || "Ücretsiz deneme"}</p>
+          <p className="mt-1 text-sm text-slate-600">{t("trial_sub") || "7 gün tüm Pro özelliklerini deneyin"}</p>
+          <div className="mt-3 flex items-center justify-center gap-1">
+            <span className="text-3xl font-extrabold text-teal-700">7</span>
+            <span className="text-sm font-medium text-slate-500">{t("trial_days") || "gün kaldı"}</span>
+          </div>
+          <button
+            onClick={() => {
+              const isTr = document.documentElement.lang === "tr" || navigator.language.startsWith("tr");
+              window.location.href = isTr ? POLAR_CHECKOUT_URL_TR : POLAR_CHECKOUT_URL;
+            }}
+            className="mt-3 w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-700"
+          >
+            {t("go_pro") || "Pro'ya geç"}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -56,11 +56,11 @@ export default function HomePage() {
             {t("land_h1b")}
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-slate-600">{t("land_sub")}</p>
-          <div className="mt-6 flex justify-center gap-3">
+          <div className="mt-6 flex justify-center gap-3 flex-wrap">
             <a href="/app" className="rounded-full bg-slate-900 px-6 py-3 text-sm font-semibold text-white hover:bg-slate-700">
               {t("land_open")}
             </a>
-            <a href="#pricing" className="hidden rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold hover:border-slate-900 md:inline-block">
+            <a href="#pricing" className="rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold hover:border-slate-900">
               {pricingBtnLabel}
             </a>
           </div>
@@ -88,7 +88,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        <section id="pricing" className="mt-12 hidden md:block">
+        <section id="pricing" className="mt-12">
           <h2 className="text-center text-2xl font-bold">{t("land_price_t")}</h2>
           <p className="mt-1 text-center text-sm text-slate-500">{t("land_price_sub")}</p>
           <div className="mt-6">

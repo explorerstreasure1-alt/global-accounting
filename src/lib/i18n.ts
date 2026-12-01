@@ -82,6 +82,9 @@ const en: Dict = {
   go_pro: "Go Pro — $5/mo",
   pro_active: "Pro active",
   payment: "Payment",
+  trial_title: "Free trial",
+  trial_sub: "Try all Pro features for 7 days",
+  trial_days: "days left",
 };
 
 const tr: Dict = {
@@ -137,6 +140,9 @@ const tr: Dict = {
   go_pro: "Pro'ya geç — $5/ay",
   pro_active: "Pro aktif",
   payment: "Ödeme",
+  trial_title: "Ücretsiz deneme",
+  trial_sub: "7 gün tüm Pro özelliklerini deneyin",
+  trial_days: "gün kaldı",
 };
 
 const ru: Dict = {
@@ -192,6 +198,9 @@ const ru: Dict = {
   go_pro: "Про — $5/мес",
   pro_active: "Про активен",
   payment: "Оплата",
+  trial_title: "Бесплатный период",
+  trial_sub: "Попробуйте все Pro функции 7 дней",
+  trial_days: "дней осталось",
 };
 
 // de/fr/es/ar: core translated, extended falls back to en
@@ -248,6 +257,9 @@ const de: Dict = {
   go_pro: "Pro — $5/Monat",
   pro_active: "Pro aktiv",
   payment: "Zahlung",
+  trial_title: "Kostenlose Testphase",
+  trial_sub: "Testen Sie alle Pro-Funktionen 7 Tage lang",
+  trial_days: "Tage übrig",
 };
 
 const fr: Dict = {
@@ -303,6 +315,9 @@ const fr: Dict = {
   go_pro: "Pro — $5/mois",
   pro_active: "Pro actif",
   payment: "Paiement",
+  trial_title: "Essai gratuit",
+  trial_sub: "Essayez toutes les fonctions Pro pendant 7 jours",
+  trial_days: "jours restants",
 };
 
 const es: Dict = {
@@ -358,6 +373,9 @@ const es: Dict = {
   go_pro: "Pro — $5/mes",
   pro_active: "Pro activo",
   payment: "Pago",
+  trial_title: "Prueba gratis",
+  trial_sub: "Prueba todas las funciones Pro 7 días",
+  trial_days: "días restantes",
 };
 
 const ar: Dict = {
@@ -413,6 +431,9 @@ const ar: Dict = {
   go_pro: "احترافي — $5/شهر",
   pro_active: "احترافي مفعّل",
   payment: "الدفع",
+  trial_title: "تجربة مجانية",
+  trial_sub: "جرب جميع ميزات Pro لمدة 7 أيام",
+  trial_days: "أيام متبقية",
 };
 
 const fa: Dict = {
@@ -468,6 +489,9 @@ const fa: Dict = {
   go_pro: "حرفه‌ای — ۳$/ماه",
   pro_active: "حرفه‌ای فعال",
   payment: "پرداخت",
+  trial_title: "آزمایش رایگان",
+  trial_sub: "۷ روز تمام امکانات Pro را امتحان کنید",
+  trial_days: "روز باقی‌مانده",
 };
 
 const he: Dict = {
@@ -523,6 +547,9 @@ const he: Dict = {
   go_pro: "Pro — $5/חודש",
   pro_active: "Pro פעיל",
   payment: "תשלום",
+  trial_title: "ניסיון חינם",
+  trial_sub: "נסה את כל תכונות Pro ל-7 ימים",
+  trial_days: "ימים נותרו",
 };
 
 const ku: Dict = {
@@ -578,6 +605,9 @@ const ku: Dict = {
   go_pro: "Pro — $5/meh",
   pro_active: "Pro çalak",
   payment: "Drav",
+  trial_title: "Cerîbandin belaş",
+  trial_sub: "7 roj hemî tiştên Pro cerîbîne",
+  trial_days: "roj man",
 };
 
 const MAP: Record<LocaleCode, Dict> = {
