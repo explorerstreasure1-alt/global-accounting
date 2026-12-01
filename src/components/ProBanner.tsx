@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useT } from "@/lib/i18n";
-import { LEMON_DIRECT_URL, LEMON_CHECKOUT_URL_TR } from "@/lib/billing";
+import { POLAR_DIRECT_URL, POLAR_CHECKOUT_URL_TR, POLAR_CHECKOUT_URL_NG } from "@/lib/billing";
 import { I } from "./ui-icon";
 
 export function ProBanner({ gun, email, country }: { gun: number; email: string; country?: string }) {
@@ -13,7 +13,8 @@ export function ProBanner({ gun, email, country }: { gun: number; email: string;
   if (kapali) return null;
 
   const isTr = locale === "tr" || country === "TR";
-  const checkoutUrl = isTr ? LEMON_CHECKOUT_URL_TR : LEMON_DIRECT_URL;
+  const isNg = locale === "en-NG" || country === "NG";
+  const checkoutUrl = isTr ? POLAR_CHECKOUT_URL_TR : isNg ? POLAR_CHECKOUT_URL_NG : POLAR_DIRECT_URL;
 
   async function proOl() {
     setBusy(true);
@@ -22,7 +23,7 @@ export function ProBanner({ gun, email, country }: { gun: number; email: string;
       const res = await fetch("/api/billing/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, locale, country: isTr ? "TR" : undefined }),
+        body: JSON.stringify({ email, locale, country: isTr ? "TR" : isNg ? "NG" : undefined }),
       });
       const json = (await res.json()) as { ok: boolean; url?: string; error?: string };
       if (json.ok && json.url) {
@@ -45,21 +46,24 @@ export function ProBanner({ gun, email, country }: { gun: number; email: string;
         <span className="text-xs bg-teal-200/20 text-teal-100 px-2 py-0.5 rounded-full font-semibold">
           🇹🇷 3 USD / ₺150
         </span>
+      ) : isNg ? (
+        <span className="text-xs bg-teal-200/20 text-teal-100 px-2 py-0.5 rounded-full font-semibold">
+          🇳🇬 $2
+        </span>
       ) : null}
       <button
         onClick={() => void proOl()}
         disabled={busy}
-        className="ml-auto rounded-full bg-white px-4 py-1.5 text-xs font-bold text-teal-800 disabled:opacity-60"
+        className="ml-auto whitespace-nowrap rounded-xl bg-white/20 px-3 py-1 text-xs font-bold hover:bg-white/30 disabled:opacity-50"
       >
-        {busy ? "…" : t("trial_btn")}
+        {busy ? "…" : t("go_pro")}
       </button>
-      {hata ? <p className="w-full text-[11px] text-amber-200">{hata}</p> : null}
       <button
         onClick={() => setKapali(true)}
-        className="grid h-8 w-8 place-items-center rounded-full bg-white/15 text-xs hover:bg-white/25"
-        aria-label="×"
+        className="ml-1 text-white/80 hover:text-white"
+        aria-label={t("common_close") || "Kapat"}
       >
-        <I name="close" size={12} />
+        <I name="close" size={14} />
       </button>
     </div>
   );

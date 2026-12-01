@@ -6,6 +6,7 @@ import { I } from "./ui-icon";
 
 const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
 const POLAR_CHECKOUT_URL_TR = "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
+const POLAR_CHECKOUT_URL_NG = "https://polar.sh/checkout/polar_c_MrztnbFEV6j01OiLoWPLN0ANSOnFwukkjmUWz0rhcPp";
 
 export function KilitEkrani({
   trialLeft,
@@ -22,10 +23,18 @@ export function KilitEkrani({
   const [busy, setBusy] = useState(false);
 
   const isTr = locale === "tr" || country === "TR";
+  const isNg = locale === "en" && (country === "NG" || navigator.language.startsWith("en-NG"));
+
+  const isSpecial = isTr || isNg;
+  const specialPrice = isTr ? "3 USD" : "$2";
+  const specialPriceLocal = isTr ? "₺150 / ay" : "$2 / month";
+  const specialUrl = isTr ? POLAR_CHECKOUT_URL_TR : isNg ? POLAR_CHECKOUT_URL_NG : POLAR_CHECKOUT_URL;
+  const specialFlag = isTr ? "🇹🇷" : "🇳🇬";
+  const specialLabel = isTr ? t("tr_special_price") : "Nigeria Special Price";
 
   function proOl() {
     setBusy(true);
-    window.location.href = isTr ? POLAR_CHECKOUT_URL_TR : POLAR_CHECKOUT_URL;
+    window.location.href = specialUrl;
   }
 
   return (
@@ -39,13 +48,13 @@ export function KilitEkrani({
         </p>
         <div className="mt-4 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
           <p className="text-4xl font-extrabold">
-            {isTr ? "3 USD" : "$5"}
+            {isSpecial ? specialPrice : "$5"}
             <span className="text-base font-normal text-slate-500">{t("kilit_per")}</span>
           </p>
-          {isTr ? (
+          {isSpecial ? (
             <>
-              <p className="mt-1 text-xs text-teal-600 font-semibold">🇹🇷 ₺150 / ay</p>
-              <p className="mt-1 text-xs text-teal-600 font-semibold">{t("tr_special_price")}</p>
+              <p className="mt-1 text-xs text-teal-600 font-semibold">{specialFlag} {specialPriceLocal}</p>
+              <p className="mt-1 text-xs text-teal-600 font-semibold">{specialLabel}</p>
             </>
           ) : null}
           <p className="mt-1 text-xs text-slate-500">{t("kilit_feat")}</p>

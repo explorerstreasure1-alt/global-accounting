@@ -7,6 +7,7 @@ import { globalDicts } from "./i18n-dict";
 
 export const LOCALES = [
   { code: "en", label: "English", dir: "ltr" },
+  { code: "en-NG", label: "English (Nigeria)", dir: "ltr" },
   { code: "tr", label: "Türkçe", dir: "ltr" },
   { code: "ru", label: "Русский", dir: "ltr" },
   { code: "de", label: "Deutsch", dir: "ltr" },
@@ -612,6 +613,7 @@ const ku: Dict = {
 
 const MAP: Record<LocaleCode, Dict> = {
   en: { ...en, ...globalDicts.en },
+  "en-NG": { ...en, ...globalDicts["en-NG"] },
   tr: { ...tr, ...globalDicts.tr },
   ru: { ...ru, ...globalDicts.ru },
   de: { ...de, ...globalDicts.de },
@@ -626,6 +628,7 @@ const MAP: Record<LocaleCode, Dict> = {
 /** Locale → Intl + default currency. */
 export const LOCALE_META: Record<LocaleCode, { intl: string; currency: string }> = {
   en: { intl: "en-US", currency: "USD" },
+  "en-NG": { intl: "en-NG", currency: "NGN" },
   tr: { intl: "tr-TR", currency: "TRY" },
   ru: { intl: "ru-RU", currency: "RUB" },
   de: { intl: "de-DE", currency: "EUR" },

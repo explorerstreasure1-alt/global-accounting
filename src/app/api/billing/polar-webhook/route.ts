@@ -134,7 +134,7 @@ export async function POST(req: Request) {
             status: expired ? "expired" : cancelled ? "cancelled" : "active",
             polar_customer_id: custId,
             polar_subscription_id: subId,
-            polar_order_id: ev?.data?.metadata?.order_id || null,
+            polar_order_id: ev?.data?.id || null,
             subscription_ends_at: endsAt,
           })
           .eq("owner_id", ownerId);

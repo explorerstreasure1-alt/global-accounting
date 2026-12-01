@@ -357,7 +357,7 @@ const ku: Record<string, string> = {
   notfound_title: "Rûpel nehat dîtin", notfound_sub: "Rûpela ku tu lê digerî tune an jî hat guheztin.", notfound_home: "Biçe serûpel", error_title: "Çewtiyek rû da", error_sub: "Çewtiyeke neçaverêkirî. Dîsa biceribîne.", error_retry: "Dîsa biceribîne",
 };
 
-export const globalDicts: Record<LocaleCode, Record<string, string>> = { tr, en, de, fr, es, ar, ru, fa, he, ku };
+export const globalDicts: Record<LocaleCode, Record<string, string>> = { tr, en, "en-NG": en, de, fr, es, ar, ru, fa, he, ku };
 
 /** Ek çeviriler (etiket stüdyosu + yönetici bağlantısı). Eksik dil en'e düşer. */
 const EKSTRA: Record<string, Record<string, string>> = {
@@ -423,6 +423,13 @@ const EKSTRA: Record<string, Record<string, string>> = {
     et_yaziciUyum: "תאימות מדפסת",
     et_yaziciUyumMetin: "הדפסת תווית זו תואמת למדפסת תרמית {model} — קנה מדפסת זו ונייר תוויות {size}.",
     admin_panel: "פאנל ניהול",
+  },
+  "en-NG": {
+    et_qrPh: "QR — empty = auto",
+    et_duzenleTip: "{alan} — click to edit",
+    et_yaziciUyum: "Printer compatibility",
+    et_yaziciUyumMetin: "This label printing is compatible with the {model} thermal printer — buy this printer and {size} label paper.",
+    admin_panel: "Admin panel",
   },
   ku: {
     et_qrPh: "QR — vala = otomatîk",

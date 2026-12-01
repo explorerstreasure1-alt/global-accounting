@@ -23,6 +23,7 @@ export function GlobalBar({
 
   const LOCALE_FLAGS: Record<LocaleCode, string> = {
     en: "🇺🇸",
+    "en-NG": "🇳🇬",
     tr: "🇹🇷",
     ru: "🇷🇺",
     de: "🇩🇪",

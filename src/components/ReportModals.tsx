@@ -7,7 +7,7 @@ import { gonderRapor, raporCanvas, raporJpgIndir, type GonderFormati } from "@/l
 import { waGonderenOnay } from "@/lib/wa-mesaj";
 import { I } from "./ui-icon";
 import { useT, catLabel } from "@/lib/i18n";
-import { LEMON_DIRECT_URL, LEMON_CHECKOUT_URL_TR } from "@/lib/billing";
+import { POLAR_DIRECT_URL, POLAR_CHECKOUT_URL_TR, POLAR_CHECKOUT_URL_NG } from "@/lib/billing";
 
 /** Gönderici numarası ülke kodları (ISO ile, dil bağımsız). */
 const ULKE_KODLARI: Array<{ kod: string; etiket: string }> = [
@@ -725,6 +725,7 @@ export function AbonelikBolumu({
   if (!sub) return null;
   const pro = sub.plan === "pro";
   const isTr = locale === "tr";
+  const isNg = locale === "en-NG";
   const cancelled = sub.cancelled || iptalEdildi;
   // İlk günler satış kokmasın: ücretsiz denemenin ilk 3 gününde abonelik kartı gizli.
   if (!pro && !alwaysShow && sub.gun > 4) return null;
@@ -780,9 +781,9 @@ export function AbonelikBolumu({
         window.location.href = json.url;
         return;
       }
-      window.location.href = isTr ? LEMON_CHECKOUT_URL_TR : LEMON_DIRECT_URL;
+      window.location.href = isTr ? POLAR_CHECKOUT_URL_TR : isNg ? POLAR_CHECKOUT_URL_NG : POLAR_DIRECT_URL;
     } catch {
-      window.location.href = isTr ? LEMON_CHECKOUT_URL_TR : LEMON_DIRECT_URL;
+      window.location.href = isTr ? POLAR_CHECKOUT_URL_TR : isNg ? POLAR_CHECKOUT_URL_NG : POLAR_DIRECT_URL;
     } finally {
       setProYukleniyor(false);
     }

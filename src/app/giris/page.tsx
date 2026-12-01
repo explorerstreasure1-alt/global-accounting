@@ -8,6 +8,7 @@ import { I } from "@/components/ui-icon";
 
 const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
 const POLAR_CHECKOUT_URL_TR = "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
+const POLAR_CHECKOUT_URL_NG = "https://polar.sh/checkout/polar_c_MrztnbFEV6j01OiLoWPLN0ANSOnFwukkjmUWz0rhcPp";
 
 function takipBildir(token: string | undefined, kaynak: "parola" | "kayit") {
   if (!token) return;
@@ -238,7 +239,10 @@ export default function GirisPage() {
           <button
             onClick={() => {
               const isTr = document.documentElement.lang === "tr" || navigator.language.startsWith("tr");
-              window.location.href = isTr ? POLAR_CHECKOUT_URL_TR : POLAR_CHECKOUT_URL;
+              const isNg = document.documentElement.lang === "en" && navigator.language.startsWith("en-NG");
+              if (isTr) window.location.href = POLAR_CHECKOUT_URL_TR;
+              else if (isNg) window.location.href = POLAR_CHECKOUT_URL_NG;
+              else window.location.href = POLAR_CHECKOUT_URL;
             }}
             className="mt-3 w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-700"
           >

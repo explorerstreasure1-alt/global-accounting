@@ -19,7 +19,8 @@ export function billingEnv() {
   const organizationId = env("POLAR_ORGANIZATION_ID");
   const productIdGlobal = env("POLAR_PRODUCT_ID_GLOBAL");
   const productIdTr = env("POLAR_PRODUCT_ID_TR");
-  return { accessToken, organizationId, productIdGlobal, productIdTr };
+  const productIdNg = env("POLAR_PRODUCT_ID_NG");
+  return { accessToken, organizationId, productIdGlobal, productIdTr, productIdNg };
 }
 
 export function billingConfigured(): boolean {
@@ -37,16 +38,23 @@ export const POLAR_CHECKOUT_URL_TR =
   process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL_TR ||
   "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
 
+/** Nigeria özel indirimli ödeme bağlantısı (fallback). */
+export const POLAR_CHECKOUT_URL_NG =
+  process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL_NG ||
+  "https://polar.sh/checkout/polar_c_MrztnbFEV6j01OiLoWPLN0ANSOnFwukkjmUWz0rhcPp";
+
 /** Ülkeye göre product ID döner. */
 export function getProductIdForCountry(country?: string): string | undefined {
-  const { productIdGlobal, productIdTr } = billingEnv();
+  const { productIdGlobal, productIdTr, productIdNg } = billingEnv();
   if (country === "TR" && productIdTr) return productIdTr;
+  if (country === "NG" && productIdNg) return productIdNg;
   return productIdGlobal || undefined;
 }
 
 /** Ülkeye göre ödeme bağlantısı döner (fallback URL). */
 export function getCheckoutUrlForCountry(country?: string): string {
   if (country === "TR") return POLAR_CHECKOUT_URL_TR;
+  if (country === "NG") return POLAR_CHECKOUT_URL_NG;
   return POLAR_DIRECT_URL;
 }
 
