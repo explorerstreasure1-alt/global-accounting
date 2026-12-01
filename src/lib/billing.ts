@@ -41,7 +41,7 @@ export const POLAR_CHECKOUT_URL_TR =
 /** Nigeria özel indirimli ödeme bağlantısı (fallback). */
 export const POLAR_CHECKOUT_URL_NG =
   process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL_NG ||
-  "https://polar.sh/checkout/polar_c_MrztnbFEV6j01OiLoWPLN0ANSOnFwukkjmUWz0rhcPp";
+  "https://buy.polar.sh/polar_cl_xU8Cw3YKSPO24tWpsbH2v5p4MFYVfiyfA83H912CPp0";
 
 /** Ülkeye göre product ID döner. */
 export function getProductIdForCountry(country?: string): string | undefined {

@@ -7,7 +7,7 @@ import { I } from "./ui-icon";
 
 const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
 const POLAR_CHECKOUT_URL_TR = "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
-const POLAR_CHECKOUT_URL_NG = "https://polar.sh/checkout/polar_c_MrztnbFEV6j01OiLoWPLN0ANSOnFwukkjmUWz0rhcPp";
+const POLAR_CHECKOUT_URL_NG = "https://buy.polar.sh/polar_cl_xU8Cw3YKSPO24tWpsbH2v5p4MFYVfiyfA83H912CPp0";
 
 export function Pricing() {
   const { t, locale } = useT();
