@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import { useT } from "@/lib/i18n";
-import { LEMON_DIRECT_URL, LEMON_CHECKOUT_URL_TR } from "@/lib/billing";
 import { I } from "./ui-icon";
+
+const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
 
 export function KilitEkrani({
   trialLeft,
@@ -17,32 +17,11 @@ export function KilitEkrani({
   country?: string;
 }) {
   const { t, locale } = useT();
-  const [busy, setBusy] = useState(false);
-  const [hata, setHata] = useState<string | null>(null);
 
   const isTr = locale === "tr" || country === "TR";
-  const checkoutUrl = isTr ? LEMON_CHECKOUT_URL_TR : LEMON_DIRECT_URL;
 
-  async function proOl() {
-    setBusy(true);
-    setHata(null);
-    try {
-      const res = await fetch("/api/billing/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, locale, country: isTr ? "TR" : undefined }),
-      });
-      const json = (await res.json()) as { ok: boolean; url?: string; error?: string };
-      if (json.ok && json.url) {
-        window.location.href = json.url;
-        return;
-      }
-      window.location.href = checkoutUrl;
-    } catch (e) {
-      window.location.href = checkoutUrl;
-    } finally {
-      setBusy(false);
-    }
+  function proOl() {
+    window.location.href = POLAR_CHECKOUT_URL;
   }
 
   return (
@@ -67,11 +46,9 @@ export function KilitEkrani({
           ) : null}
           <p className="mt-1 text-xs text-slate-500">{t("kilit_feat")}</p>
         </div>
-        {hata ? <p className="mt-2 text-xs text-rose-700">{hata}</p> : null}
         <button
           onClick={proOl}
-          disabled={busy}
-          className="mt-4 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+          className="mt-4 w-full rounded-xl bg-teal-700 px-4 py-3 text-sm font-bold text-white"
         >
           {busy ? "…" : t("kilit_btn")}
         </button>
