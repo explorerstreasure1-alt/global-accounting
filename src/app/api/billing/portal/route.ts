@@ -4,13 +4,12 @@ import { getSubscriptionInfo } from "@/lib/billing";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/billing/portal — Lemon müşteri portalı (kart güncelleme / yeniden açma).
 export async function GET() {
   const ctx = await getAuthContext();
   if (ctx.mode === "local" || !ctx.user || !ctx.business) {
     return NextResponse.json({ error: "login-required" }, { status: 401 });
   }
-  const subId = ctx.business.lemon_subscription_id;
+  const subId = ctx.business.polar_subscription_id;
   if (!subId) {
     return NextResponse.json({ error: "no-subscription" }, { status: 404 });
   }

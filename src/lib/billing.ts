@@ -1,8 +1,13 @@
 /**
- * Lemon Squeezy billing helper (global tailor SaaS).
- * Env: LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID,
- *      LEMONSQUEEZY_VARIANT_ID_GLOBAL ($5), LEMONSQUEEZY_VARIANT_ID_TR ($3/₺150)
- * Not: typo ile gelen LEMONSQUEEZY_* isimleri de desteklenir.
+ * Polar billing helper (global SaaS).
+ * Env:
+ *   POLAR_ACCESS_TOKEN
+ *   POLAR_ORGANIZATION_ID
+ *   POLAR_PRODUCT_ID_GLOBAL ($5)
+ *   POLAR_PRODUCT_ID_TR ($3/₺150)
+ *   POLAR_WEBHOOK_SECRET
+ *   NEXT_PUBLIC_POLAR_CHECKOUT_URL (fallback)
+ *   NEXT_PUBLIC_POLAR_CHECKOUT_URL_TR (fallback)
  */
 
 function env(name: string): string {
@@ -10,39 +15,39 @@ function env(name: string): string {
 }
 
 export function billingEnv() {
-  const apiKey = env("LEMONSQUEEZY_API_KEY");
-  const storeId = env("LEMONSQUEEZY_STORE_ID");
-  const variantIdGlobal = env("LEMONSQUEEZY_VARIANT_ID_GLOBAL");
-  const variantIdTr = env("LEMONSQUEEZY_VARIANT_ID_TR");
-  return { apiKey, storeId, variantIdGlobal, variantIdTr };
+  const accessToken = env("POLAR_ACCESS_TOKEN");
+  const organizationId = env("POLAR_ORGANIZATION_ID");
+  const productIdGlobal = env("POLAR_PRODUCT_ID_GLOBAL");
+  const productIdTr = env("POLAR_PRODUCT_ID_TR");
+  return { accessToken, organizationId, productIdGlobal, productIdTr };
 }
 
 export function billingConfigured(): boolean {
-  const { apiKey, storeId, variantIdGlobal } = billingEnv();
-  return Boolean(apiKey && storeId && variantIdGlobal);
+  const { accessToken, organizationId, productIdGlobal } = billingEnv();
+  return Boolean(accessToken && organizationId && productIdGlobal);
 }
 
 /** API anahtarı çalışmazsa düğmeler doğrudan bu ödeme linkine gider. */
-export const LEMON_DIRECT_URL =
-  process.env.NEXT_PUBLIC_LEMON_CHECKOUT_URL ||
-  "https://projeai.lemonsqueezy.com/checkout/buy/28a3f3c5-4f04-4a74-98df-bc8e7caa1f82";
+export const POLAR_DIRECT_URL =
+  process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL ||
+  "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
 
-/** Türkiye özel indirimli ödeme bağlantısı (doğrut link / fallback). */
-export const LEMON_CHECKOUT_URL_TR =
-  process.env.NEXT_PUBLIC_LEMON_CHECKOUT_URL_TR ||
-  "https://projeai.lemonsqueezy.com/checkout/buy/ea03fa8e-bb14-40cf-821a-e0eea8ed520e";
+/** Türkiye özel indirimli ödeme bağlantısı (fallback). */
+export const POLAR_CHECKOUT_URL_TR =
+  process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL_TR ||
+  "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
 
-/** Ülkeye göre variant ID döner. */
-export function getVariantIdForCountry(country?: string): string | undefined {
-  const { variantIdGlobal, variantIdTr } = billingEnv();
-  if (country === "TR" && variantIdTr) return variantIdTr;
-  return variantIdGlobal || undefined;
+/** Ülkeye göre product ID döner. */
+export function getProductIdForCountry(country?: string): string | undefined {
+  const { productIdGlobal, productIdTr } = billingEnv();
+  if (country === "TR" && productIdTr) return productIdTr;
+  return productIdGlobal || undefined;
 }
 
-/** Ülkeye göre ödeme bağlantısı döner. Türkiye için TR variant / linki. */
+/** Ülkeye göre ödeme bağlantısı döner (fallback URL). */
 export function getCheckoutUrlForCountry(country?: string): string {
-  if (country === "TR") return LEMON_CHECKOUT_URL_TR;
-  return LEMON_DIRECT_URL;
+  if (country === "TR") return POLAR_CHECKOUT_URL_TR;
+  return POLAR_DIRECT_URL;
 }
 
 export type SubscriptionInfo = {
@@ -52,109 +57,109 @@ export type SubscriptionInfo = {
   portalUrl: string | null;
 };
 
-type LemonSubscriptionPayload = {
-  data?: {
-    attributes?: {
-      status?: string;
-      ends_at?: string | null;
-      renews_at?: string | null;
-      urls?: { customer_portal?: string | null };
-    };
-  };
-};
-
-function subscriptionInfo(json: LemonSubscriptionPayload): SubscriptionInfo {
-  const a = json?.data?.attributes;
-  return {
-    status: a?.status || "unknown",
-    endsAt: a?.ends_at ?? null,
-    renewsAt: a?.renews_at ?? null,
-    portalUrl: a?.urls?.customer_portal ?? null,
-  };
-}
-
-/** Abonelik detayını Lemon'dan oku (iptal / portal bağlantısı için). */
+/** Abonelik detayını Polar'dan oku (iptal / portal bağlantısı için). */
 export async function getSubscriptionInfo(subId: string): Promise<SubscriptionInfo> {
-  const { apiKey } = billingEnv();
-  if (!apiKey) throw new Error("billing-not-configured");
-  const res = await fetch(`https://api.lemonsqueezy.com/v1/subscriptions/${encodeURIComponent(subId)}`, {
+  const { accessToken } = billingEnv();
+  if (!accessToken) throw new Error("billing-not-configured");
+
+  const res = await fetch(`https://api.polar.sh/v1/subscriptions/${encodeURIComponent(subId)}`, {
     method: "GET",
     headers: {
-      Accept: "application/vnd.api+json",
-      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
     },
     cache: "no-store",
   });
+
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Lemon subscription failed: ${res.status} ${text.slice(0, 200)}`);
+    throw new Error(`Polar subscription failed: ${res.status} ${text.slice(0, 200)}`);
   }
-  return subscriptionInfo((await res.json()) as LemonSubscriptionPayload);
+
+  const json = (await res.json()) as {
+    status?: string;
+    current_period_end?: number;
+    current_period_start?: number;
+    customer_portal_url?: string;
+  };
+
+  return {
+    status: json?.status || "unknown",
+    endsAt: json?.current_period_end ? new Date(json.current_period_end * 1000).toISOString() : null,
+    renewsAt: json?.current_period_end ? new Date(json.current_period_end * 1000).toISOString() : null,
+    portalUrl: json?.customer_portal_url ?? null,
+  };
 }
 
 /** Aboneliği iptal et. Dönem sonuna kadar erişim sürer; webhook düşüşü yapar. */
-export async function cancelLemonSubscription(subId: string): Promise<SubscriptionInfo | null> {
-  const { apiKey } = billingEnv();
-  if (!apiKey) throw new Error("billing-not-configured");
-  const res = await fetch(`https://api.lemonsqueezy.com/v1/subscriptions/${encodeURIComponent(subId)}`, {
-    method: "DELETE",
+export async function cancelPolarSubscription(subId: string): Promise<SubscriptionInfo | null> {
+  const { accessToken } = billingEnv();
+  if (!accessToken) throw new Error("billing-not-configured");
+
+  const res = await fetch(`https://api.polar.sh/v1/subscriptions/${encodeURIComponent(subId)}/cancel`, {
+    method: "POST",
     headers: {
-      Accept: "application/vnd.api+json",
-      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+      Authorization: `Bearer ${accessToken}`,
     },
   });
+
   if (res.status === 404) return null; // zaten iptal edilmiş
-  if (res.status !== 200 && res.status !== 204) {
+  if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Lemon cancel failed: ${res.status} ${text.slice(0, 200)}`);
+    throw new Error(`Polar cancel failed: ${res.status} ${text.slice(0, 200)}`);
   }
-  if (res.status === 204) return null;
-  const json = (await res.json().catch(() => ({}))) as LemonSubscriptionPayload;
-  return subscriptionInfo(json);
+
+  const json = (await res.json().catch(() => ({}))) as {
+    status?: string;
+    current_period_end?: number;
+    customer_portal_url?: string;
+  };
+
+  return {
+    status: json?.status || "cancelled",
+    endsAt: json?.current_period_end ? new Date(json.current_period_end * 1000).toISOString() : null,
+    renewsAt: null,
+    portalUrl: json?.customer_portal_url ?? null,
+  };
 }
 
-export async function createCheckoutUrl(opts: {
+/** Polar Checkout Session oluştur (server-side). */
+export async function createPolarCheckoutSession(opts: {
   email?: string;
   userId?: string;
   country?: string;
+  successUrl?: string;
 }): Promise<string> {
-  const { apiKey, storeId } = billingEnv();
-  if (!apiKey || !storeId) throw new Error("Billing not configured");
+  const { accessToken, organizationId } = billingEnv();
+  if (!accessToken || !organizationId) throw new Error("Billing not configured");
 
-  const variantId = getVariantIdForCountry(opts.country);
-  if (!variantId) throw new Error("Billing not configured: no variant for country");
+  const productId = getProductIdForCountry(opts.country);
+  if (!productId) throw new Error("Billing not configured: no product for country");
 
-  // Lemon Squeezy API v1: POST /v1/checkouts
-  const res = await fetch("https://api.lemonsqueezy.com/v1/checkouts", {
+  const res = await fetch("https://api.polar.sh/v1/checkout-sessions", {
     method: "POST",
     headers: {
-      Accept: "application/vnd.api+json",
-      "Content-Type": "application/vnd.api+json",
-      Authorization: `Bearer ${apiKey}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({
-      data: {
-        type: "checkouts",
-        attributes: {
-          checkout_data: {
-            email: opts.email || undefined,
-            custom: opts.userId ? { user_id: opts.userId } : undefined,
-          },
-        },
-        relationships: {
-          store: { data: { type: "stores", id: String(storeId) } },
-          variant: { data: { type: "variants", id: String(variantId) } },
-        },
-      },
+      product_id: productId,
+      organization_id: organizationId,
+      customer_email: opts.email,
+      metadata: opts.userId ? { user_id: opts.userId } : undefined,
+      success_url: opts.successUrl,
     }),
   });
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`Lemon checkout failed: ${res.status} ${text.slice(0, 300)}`);
+    throw new Error(`Polar checkout failed: ${res.status} ${text.slice(0, 300)}`);
   }
-  const json = (await res.json()) as { data?: { attributes?: { url?: string } } };
-  const url = json?.data?.attributes?.url;
-  if (!url) throw new Error("Lemon checkout URL missing");
+
+  const json = (await res.json()) as { url?: string };
+  const url = json?.url;
+  if (!url) throw new Error("Polar checkout URL missing");
   return url;
 }

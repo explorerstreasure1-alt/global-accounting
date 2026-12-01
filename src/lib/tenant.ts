@@ -10,8 +10,8 @@ export type Business = {
   plan: "free" | "pro";
   status: string;
   trial_ends_at: string;
-  lemon_customer_id: string | null;
-  lemon_subscription_id: string | null;
+  polar_customer_id: string | null;
+  polar_subscription_id: string | null;
 };
 
 export type AuthContext =
