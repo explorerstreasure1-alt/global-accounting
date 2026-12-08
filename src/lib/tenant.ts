@@ -148,8 +148,16 @@ export async function getAuthContext(): Promise<AuthContext> {
   let biz: Business | null = null;
 
   if (hasDatabase && db) {
-    sub = await getSubscriptionFromDb(userId);
-    biz = await getBusinessFromDb(userId);
+    try {
+      sub = await getSubscriptionFromDb(userId);
+    } catch {
+      sub = null;
+    }
+    try {
+      biz = await getBusinessFromDb(userId);
+    } catch {
+      biz = null;
+    }
   }
 
   if (!sub) {

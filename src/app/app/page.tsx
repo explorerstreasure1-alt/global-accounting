@@ -26,7 +26,7 @@ export default async function AppPage() {
     return <KilitEkrani trialLeft={ctx.trialLeft} email={ctx.user.email} businessName={ctx.business.name} country={ctx.business.locale} />;
   }
 
-  const db = tenantDb(null, ctx.business.id, ctx.business.name);
+  const db = await tenantDb(null, ctx.business.id, ctx.business.name);
   const initial = await db.getInitData();
   // Hesap mührü: bu Google hesabının Vercel'deki kayıtlı ayarı varsa ilk açılışa işle.
   const muhur = await blobAyarOku(ctx.business.id);

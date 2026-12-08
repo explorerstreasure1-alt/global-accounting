@@ -68,7 +68,7 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     email: varchar("email", { length: 255 }).notNull().unique(),
     name: varchar("name", { length: 255 }),
-    passwordHash: varchar("password_hash", { length: 255 }).notNull(),
+    passwordHash: varchar("password_hash", { length: 255 }),
     role: userRoleEnum("role").notNull().default("user"),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: varchar("image", { length: 500 }),

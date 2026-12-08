@@ -130,7 +130,11 @@ const SELAM: Record<string, string> = {
   en: "Chat cleared. I'm TailorAI, your tailor shop assistant. How can I help?",
 };
 
-export function tenantDb(supa: unknown, businessId: string, businessName: string): TenantDb {
+export async function tenantDb(supa: unknown, businessId: string, businessName: string): Promise<TenantDb> {
+  // Veritabanı yapılandırılmamışsa dosya moduna düş (500'i önler)
+  if (!pool) {
+    return await fileDb();
+  }
   function gecerliTarih(t: string | undefined | null): string {
     const s = String(t || "");
     if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
