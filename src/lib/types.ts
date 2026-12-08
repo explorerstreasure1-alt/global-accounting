@@ -26,23 +26,23 @@ export const KATEGORI_ESKI: Record<string, string> = {
 export type Kategori = (typeof KATEGORILER)[number];
 export type OdemeTipi = "Nakit" | "Kart" | "Havale";
 
-/** Kayıt sırasında kullanıcının seçeceği gizli nesne simgeleri (en az 15). */
+/** Kayıt sırasında kullanıcının seçeceği gizli nesne simgeleri (kurumsal, en az 15). */
 export const GIZLI_NESEN_SECENEKLER = [
-  { emoji: "🦆", label: "Kaz", deger: "kaz" },
-  { emoji: "🏺", label: "Vazo", deger: "vazo" },
-  { emoji: "⌚", label: "Saat", deger: "saat" },
-  { emoji: "🔑", label: "Anahtar", deger: "anahtar" },
-  { emoji: "💍", label: "Yüzük", deger: "yuzuk" },
-  { emoji: "👓", label: "Gözlük", deger: "gozluk" },
-  { emoji: "👛", label: "Cüzdan", deger: "cuzdan" },
-  { emoji: "🧭", label: "Pusula", deger: "pusula" },
-  { emoji: "🕯️", label: "Mum", deger: "mum" },
-  { emoji: "🎁", label: "Hediye", deger: "hediye" },
-  { emoji: "📚", label: "Kitap", deger: "kitap" },
-  { emoji: "⏰", label: "Alarm", deger: "alarm" },
-  { emoji: "🎧", label: "Kulaklık", deger: "kulaklik" },
-  { emoji: "💎", label: "Elmas", deger: "elmas" },
-  { emoji: "⚓", label: "Çapa", deger: "capa" },
+  { emoji: "📁", label: "Dosya", deger: "dosya" },
+  { emoji: "📄", label: "Belge", deger: "belge" },
+  { emoji: "💼", label: "Aktasha", deger: "aktasha" },
+  { emoji: "🏦", label: "Banka", deger: "banka" },
+  { emoji: "🏢", label: "Ofis", deger: "ofis" },
+  { emoji: "📊", label: "Rapor", deger: "rapor" },
+  { emoji: "📈", label: "Grafik", deger: "grafik" },
+  { emoji: "🔒", label: "Kilit", deger: "kilit" },
+  { emoji: "🛡️", label: "Kalkan", deger: "kalkan" },
+  { emoji: "📌", label: "İşaretçi", deger: "isaretci" },
+  { emoji: "📎", label: "Bağlantı", deger: "baglantı" },
+  { emoji: "✍️", label: "İmza", deger: "imza" },
+  { emoji: "🖋️", label: "Kalem", deger: "kalem" },
+  { emoji: "📅", label: "Takvim", deger: "takvim" },
+  { emoji: "💰", label: "Para", deger: "para" },
 ] as const;
 
 export type GizliNesne = (typeof GIZLI_NESEN_SECENEKLER)[number]["deger"];
