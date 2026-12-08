@@ -18,6 +18,7 @@ import type { Session, User } from "./auth/better-auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import bcrypt from "bcryptjs";
 
 /** Eski JWT kullanıcı tipi (geriye uyumluluk). */
 export type JwtUser = {
@@ -33,7 +34,10 @@ export type UserProfile = {
   anneAdi: string;
   gizliNesne: string;
   telefon: string;
-  pinKodu: string;
+  pinKodu: string; // hash'lenmiş PIN
+  pinCreatedAt: Date | null;
+  pinStatus: string; // active | expired | revoked | reset
+  pinResetCount: number;
   role: string;
 };
 
@@ -80,6 +84,9 @@ export async function findUserByEmail(email: string): Promise<UserProfile | null
       gizliNesne: users.gizliNesne,
       telefon: users.telefon,
       pinKodu: users.pinKodu,
+      pinCreatedAt: users.pinCreatedAt,
+      pinStatus: users.pinStatus,
+      pinResetCount: users.pinResetCount,
       role: users.role,
     })
     .from(users)
@@ -100,6 +107,9 @@ export async function findUserById(userId: string): Promise<UserProfile | null> 
       gizliNesne: users.gizliNesne,
       telefon: users.telefon,
       pinKodu: users.pinKodu,
+      pinCreatedAt: users.pinCreatedAt,
+      pinStatus: users.pinStatus,
+      pinResetCount: users.pinResetCount,
       role: users.role,
     })
     .from(users)
@@ -109,24 +119,14 @@ export async function findUserById(userId: string): Promise<UserProfile | null> 
   return row[0];
 }
 
-/** 6 haneli PIN ile kullanıcıyı bul (yönetici paneli / kurtarma için). */
+/** 6 haneli PIN ile kullanıcıyı bul (yönetici paneli / kurtarma için).
+ * PIN hash'lendiği için bu fonksiyon artık doğrudan PIN ile arama yapamaz.
+ * Kullanım dışı bırakıldı, geriye uyumluluk için korunuyor. */
 export async function findUserByPin(pinKodu: string): Promise<UserProfile | null> {
   if (!db) return null;
-  const row = await db
-    .select({
-      id: users.id,
-      email: users.email,
-      anneAdi: users.anneAdi,
-      gizliNesne: users.gizliNesne,
-      telefon: users.telefon,
-      pinKodu: users.pinKodu,
-      role: users.role,
-    })
-    .from(users)
-    .where(eq(users.pinKodu, pinKodu.toUpperCase()))
-    .limit(1);
-  if (!row.length) return null;
-  return row[0];
+  // Hash'lenmiş PIN ile doğrudan eşleşme yapılamaz.
+  // Bu fonksiyon artık kullanılmamalı, PIN doğrulaması bcrypt.compare ile yapılır.
+  return null;
 }
 
 /** Tüm kullanıcıları listele (yönetici paneli). */
@@ -140,6 +140,9 @@ export async function listAllUsers(): Promise<UserProfile[]> {
       gizliNesne: users.gizliNesne,
       telefon: users.telefon,
       pinKodu: users.pinKodu,
+      pinCreatedAt: users.pinCreatedAt,
+      pinStatus: users.pinStatus,
+      pinResetCount: users.pinResetCount,
       role: users.role,
     })
     .from(users)
@@ -147,12 +150,27 @@ export async function listAllUsers(): Promise<UserProfile[]> {
   return rows;
 }
 
-/** Kullanıcının PIN kodunu güncelle / ata (yönetici paneli). */
+/** Kullanıcının PIN kodunu güncelle / ata (yönetici paneli). PIN hash'lenir. */
 export async function updateUserPin(userId: string, pinKodu: string): Promise<boolean> {
   if (!db) return false;
+  // Mevcut pinResetCount'u al
+  const current = await db
+    .select({ pinResetCount: users.pinResetCount })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  const nextResetCount = Number(current[0]?.pinResetCount ?? 0) + 1;
+
+  const pinHash = await bcrypt.hash(pinKodu.trim(), 12);
   const result = await db
     .update(users)
-    .set({ pinKodu: pinKodu.toUpperCase(), updatedAt: new Date() })
+    .set({
+      pinKodu: pinHash,
+      pinCreatedAt: new Date(),
+      pinStatus: "active",
+      pinResetCount: nextResetCount,
+      updatedAt: new Date(),
+    })
     .where(eq(users.id, userId));
   return (result.rowCount ?? 0) > 0;
 }

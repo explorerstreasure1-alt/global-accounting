@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import { gizliNesneGecerliMi, GIZLI_NESEN_SECENEKLER } from "@/lib/types";
 
 /** 6 haneli benzersiz özel kod (PIN) üretir. Tüm kullanıcılarda farklı olmalı. */
@@ -77,7 +78,7 @@ export async function POST(req: NextRequest) {
     const normalizedNesne = String(gizliNesne).trim();
     const normalizedTelefon = String(telefon).trim();
 
-    // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir, daha sonra email kod gönderilmez)
+    // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir)
     const signUpResponse = await auth.api.signUpEmail({
       body: {
         email: email.trim().toLowerCase(),
@@ -94,12 +95,15 @@ export async function POST(req: NextRequest) {
 
     const userId = signUpData.user.id;
 
-    // Benzersiz 6 haneli PIN üret ve kullanıcı kaydına ekle
+    // Benzersiz 6 haneli PIN üret
     const pinKodu = await generateUniquePin();
 
     if (!db) {
       return NextResponse.json({ error: "veritabani-yok" }, { status: 500 });
     }
+
+    // PIN'i hash'le (veritabanında açık metin tutulmaz)
+    const pinHash = await bcrypt.hash(pinKodu, 12);
 
     await db
       .update(users)
@@ -107,16 +111,20 @@ export async function POST(req: NextRequest) {
         anneAdi: normalizedAnneAdi,
         gizliNesne: normalizedNesne,
         telefon: normalizedTelefon,
-        pinKodu,
+        pinKodu: pinHash, // hash'lenmiş PIN
+        pinCreatedAt: new Date(),
+        pinStatus: "active",
+        pinResetCount: 0,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId));
 
+    // PIN sadece bu yanıtta bir kez döndürülür, kullanıcıya kopyalatılmalı
     return NextResponse.json({
       ok: true,
       user: { id: userId, email: signUpData.user.email },
       session: signUpData.session,
-      pinKodu,
+      pinKodu, // plain PIN yalnızca bu yanıtta, sonradan veritabanında yok
       warning:
         "BU 6 HANELI ÖZEL KODU (PIN) KOPYALAYIN VE GÜVENLI BİR YERE SAKLAYIN. Kodu kimseyle paylaşmayın. Pinizi unutursanız veya kaydederseniz hesap kurtarımı yalnızca yönetici ile mümkündür.",
     });

@@ -272,3 +272,6 @@ export type RecoveryRequestWithUser = AccountRecoveryRequest & {
   userEmail: string;
   userName: string | null;
 };
+
+/** PIN durumu türleri */
+export type PinStatus = "active" | "expired" | "revoked" | "reset";

@@ -93,6 +93,10 @@ export const users = pgTable(
     passwordResetApproved: boolean("password_reset_approved").notNull().default(false),
     recoveryAttempts: integer("recovery_attempts").notNull().default(0),
     recoveryLockedUntil: timestamp("recovery_locked_until", { mode: "date" }),
+    // PIN (kurtarma kodu) güvenlik alanları
+    pinCreatedAt: timestamp("pin_created_at", { mode: "date" }),
+    pinStatus: varchar("pin_status", { length: 20 }).notNull().default("active"), // active | expired | revoked | reset
+    pinResetCount: integer("pin_reset_count").notNull().default(0),
   },
   (t) => ({
     emailIdx: index("users_email_idx").on(t.email),

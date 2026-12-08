@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/db";
 import { users, accountRecoveryRequests } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
-
-
+import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
 export const dynamic = "force-dynamic";
@@ -74,8 +73,8 @@ export async function POST(req: NextRequest) {
     const gizliNesneMatch =
       String(u.gizliNesne ?? "").trim() === String(gizliNesne).trim();
 
-    const pinMatch =
-      String(u.pinKodu ?? "").trim() === String(pinKodu).trim();
+    // PIN hash ile karşılaştır (veritabanında açık metin yok)
+    const pinMatch = await bcrypt.compare(String(pinKodu).trim(), String(u.pinKodu ?? ""));
 
     const dogru = anneAdiMatch && telefonMatch && gizliNesneMatch && pinMatch;
 
