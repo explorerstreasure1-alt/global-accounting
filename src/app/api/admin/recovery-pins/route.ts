@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const rows = await db
+    const rows = await db!
       .select({
         id: users.id,
         email: users.email,

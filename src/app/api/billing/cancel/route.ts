@@ -1,40 +1,29 @@
-import { NextResponse } from "next/server";
-import { resolveDb } from "@/lib/tenant";
-import { cancelPolarSubscription } from "@/lib/billing";
-import { updateSubscription } from "@/lib/subscription-store";
+import { NextResponse, type NextRequest } from "next/server";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
-export async function POST() {
-  const { db, subscription, gate } = await resolveDb();
-  if (gate) return gate;
-
-  const subId = subscription.polarSubscriptionId;
-  if (!subId) {
-    return NextResponse.json({ error: "no-subscription" }, { status: 404 });
-  }
-
-  let info = null;
+export async function POST(req: NextRequest) {
   try {
-    info = await cancelPolarSubscription(subId);
-  } catch (e: any) {
-    const message = (e as Error)?.message || "cancel failed";
-    if (message.includes("billing-not-configured")) {
-      // Polar yapılandırılmamışsa yerel olarak iptal et
-      await updateSubscription(subscription.userId, { status: "cancelled" });
-      return NextResponse.json({ ok: true, cancelled: true, endsAt: null, local: true });
+    const { userId } = await req.json().catch(() => ({}));
+    if (!userId) {
+      return NextResponse.json({ error: "user-id-required" }, { status: 400 });
     }
-    return NextResponse.json({ error: message }, { status: 502 });
+
+    const user = await db!.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!user[0]) {
+      return NextResponse.json({ error: "user-not-found" }, { status: 404 });
+    }
+
+    await db!
+      .update(users)
+      .set({ plan: "free", subscription_status: "canceled", updatedAt: new Date() })
+      .where(eq(users.id, userId));
+
+    return NextResponse.json({ ok: true, canceled: true });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "cancel-failed" }, { status: 500 });
   }
-
-  await updateSubscription(subscription.userId, {
-    status: "cancelled",
-    subscriptionEndsAt: info?.endsAt ?? null,
-  });
-
-  return NextResponse.json({
-    ok: true,
-    cancelled: true,
-    endsAt: info?.endsAt ?? null,
-  });
 }

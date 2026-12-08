@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
 
     const passwordHash = await hash(newPassword, 12);
 
-    await db
+    await db!
       .update(users)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(users.id, userId));

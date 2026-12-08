@@ -31,6 +31,11 @@ export async function getSession(): Promise<Session | null> {
   return session ?? null;
 }
 
+/** Sunucu tarafı oturum (API route'lar için). */
+export async function getServerSession(): Promise<Session | null> {
+  return getSession();
+}
+
 /** Oturumdaki kullanıcı bilgisini döner. */
 export async function getCurrentUser(): Promise<User | null> {
   const session = await getSession();

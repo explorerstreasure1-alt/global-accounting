@@ -12,7 +12,7 @@ async function generateUniquePin(): Promise<string> {
   let pin = generatePin();
   let attempts = 0;
   while (attempts < 10) {
-    const existing = await db
+    const existing = await db!
       .select({ id: users.id })
       .from(users)
       .where(eq(users.recoveryPin, pin))
@@ -40,6 +40,12 @@ export async function POST(req: NextRequest) {
     if (typeof password !== "string" || password.length < 6) {
       return NextResponse.json({ error: "password_too_short" }, { status: 400 });
     }
+    if (password !== body.confirmPassword) {
+      return NextResponse.json({ error: "passwords_do_not_match" }, { status: 400 });
+    }
+    if (password.includes(" ")) {
+      return NextResponse.json({ error: "password_no_spaces" }, { status: 400 });
+    }
     if (!secretObject || !phoneLast4 || !secretAnswer) {
       return NextResponse.json(
         { error: "security_info_required" },
@@ -47,7 +53,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Better Auth ile kullanıcı oluştur
     const signUpResponse = await auth.api.signUpEmail({
       body: {
         email,
@@ -65,13 +70,12 @@ export async function POST(req: NextRequest) {
     const userId = signUpData.user.id;
     const recoveryPin = await generateUniquePin();
 
-    // Güvenlik bilgilerini veritabanına kaydet
-    await db
+    await db!
       .update(users)
       .set({
         secretObject: String(secretObject).trim().slice(0, 100),
         phoneLast4: String(phoneLast4).trim().slice(0, 4),
-        secretAnswer: String(secretAnswer).trim().slice(0, 100),
+        secretAnswer: String(secretAnswer).trim().toUpperCase().slice(0, 3),
         recoveryPin,
         updatedAt: new Date(),
       })

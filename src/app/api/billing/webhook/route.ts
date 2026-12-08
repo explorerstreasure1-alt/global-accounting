@@ -1,97 +1,70 @@
-import { NextResponse } from "next/server";
-import { readSubscriptions, updateSubscription, recordPayment, type StoredSubscription } from "@/lib/subscription-store";
+import { NextResponse, type NextRequest } from "next/server";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { createHmac } from "crypto";
 
-/**
- * Polar webhook: /api/billing/webhook
- * Polar dashboard'da webhook URL'i olarak bu route'u ekleyin.
- *
- * Polar olayları:
- *  - subscription.created / subscription.updated / subscription.resumed
- *    → plan="pro", status="active"
- *  - subscription.canceled
- *    → status="cancelled" (grace period: dönem sonuna kadar erişim)
- *  - subscription.expired
- *    → plan="free", status="expired"
- */
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
+function verifySignature(secret: string, payload: string, signature: string): boolean {
+  const expected = createHmac("sha256", secret).update(payload).digest("hex");
+  return expected === signature;
+}
+
+export async function POST(req: NextRequest) {
+  const secret = process.env.POLAR_WEBHOOK_SECRET;
+  if (!secret) {
+    return NextResponse.json({ error: "webhook-secret-missing" }, { status: 500 });
+  }
+
+  const payload = await req.text();
+  const signature = req.headers.get("polar-webhook-signature") || req.headers.get("polar-signature") || "";
+
+  if (!verifySignature(secret, payload, signature)) {
+    return NextResponse.json({ error: "invalid-signature" }, { status: 401 });
+  }
+
+  let body: any;
   try {
-    const body = await req.json().catch(() => ({}));
-    const eventType = body?.type || body?.event_type || "unknown";
-    const data = body?.data || body;
+    body = JSON.parse(payload);
+  } catch {
+    return NextResponse.json({ error: "invalid-json" }, { status: 400 });
+  }
 
-    const subId = data?.subscription_id || data?.id;
-    const customerId = data?.customer_id;
-    const status = data?.status || data?.subscription_status;
-    const endsAt = data?.current_period_end || data?.ends_at;
-    const userEmail = data?.customer_email || data?.email;
+  const eventType = body?.type || body?.event_type || "unknown";
+  const data = body?.data || body;
+  const customerId = data?.customer_id;
+  const status = data?.status || data?.subscription_status;
+  const endsAt = data?.current_period_end || data?.ends_at;
+  const userEmail = data?.customer_email || data?.email;
 
-    console.log("[polar webhook]", eventType, { subId, customerId, status, endsAt, userEmail });
+  if (!customerId && !userEmail) {
+    return NextResponse.json({ ok: true, skipped: "no-identifier" });
+  }
 
-    // Aboneliği bul: polarSubscriptionId ile veya email ile
-    const allSubs = await readSubscriptions();
-    let sub: StoredSubscription | null = null;
-
-    if (subId) {
-      sub = allSubs.find((s) => s.polarSubscriptionId === subId) ?? null;
-    }
-    if (!sub && customerId) {
-      sub = allSubs.find((s) => s.polarCustomerId === customerId) ?? null;
-    }
-    if (!sub && userEmail) {
-      sub = allSubs.find((s) => s.email === userEmail.toLowerCase()) ?? null;
+  try {
+    let user = null;
+    if (userEmail) {
+      const found = await db!.select().from(users).where(eq(users.email, userEmail.toLowerCase())).limit(1);
+      user = found[0];
     }
 
-    if (!sub) {
-      console.log("[polar webhook] no subscription found", { subId, customerId, userEmail });
-      return NextResponse.json({ ok: true, event: eventType, skipped: "no-subscription" });
-    }
-
-    const updateData: Record<string, unknown> = {};
-    if (subId) updateData.polarSubscriptionId = subId;
-    if (customerId) updateData.polarCustomerId = customerId;
-    if (endsAt) updateData.subscriptionEndsAt = new Date(endsAt).toISOString();
-
-    switch (eventType) {
-      case "subscription.created":
-      case "subscription.updated":
-      case "subscription.resumed":
-      case "subscription.active":
+    if (user && status) {
+      const updateData: Record<string, unknown> = {};
+      if (status === "active" || status === "trialing") {
         updateData.plan = "pro";
-        updateData.status = status === "canceled" ? "cancelled" : "active";
-        break;
-      case "subscription.canceled":
-        updateData.status = "cancelled";
-        updateData.subscriptionEndsAt = endsAt ? new Date(endsAt).toISOString() : undefined;
-        break;
-      case "subscription.expired":
+        updateData.subscription_status = status;
+        if (endsAt) updateData.subscription_ends_at = new Date(endsAt);
+      } else if (status === "canceled" || status === "expired") {
         updateData.plan = "free";
-        updateData.status = "expired";
-        break;
-      default:
-        break;
+        updateData.subscription_status = status;
+        if (endsAt) updateData.subscription_ends_at = new Date(endsAt);
+      }
+      await db!.update(users).set(updateData).where(eq(users.id, user.id));
     }
 
-    if (Object.keys(updateData).length > 0) {
-      await updateSubscription(sub.userId, updateData as any);
-    }
-
-    // Ödeme kaydı (eğer ödeme related ise)
-    if (eventType.includes("payment") || eventType.includes("invoice")) {
-      await recordPayment({
-        userId: sub.userId,
-        amount: Number(data?.amount || 0),
-        currency: data?.currency || "usd",
-        status: eventType.includes("failed") ? "failed" : "paid",
-        polarOrderId: data?.order_id || null,
-      });
-    }
-
-    console.log("[polar webhook] synced for subscription", sub.userId, eventType);
     return NextResponse.json({ ok: true, event: eventType });
   } catch (e: any) {
-    console.error("[polar webhook] error:", e?.message || e);
-    return NextResponse.json({ ok: false, error: e?.message || String(e) }, { status: 500 });
+    return NextResponse.json({ error: e?.message || "webhook-error" }, { status: 500 });
   }
 }

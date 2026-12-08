@@ -1,26 +1,34 @@
-import { NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/tenant";
-import { getSubscriptionInfo } from "@/lib/billing";
+import { NextResponse, type NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const ctx = await getAuthContext();
-  if (ctx.mode === "local" || !ctx.user || !ctx.business) {
-    return NextResponse.json({ error: "login-required" }, { status: 401 });
-  }
-  const subId = ctx.business.polar_subscription_id;
-  if (!subId) {
-    return NextResponse.json({ error: "no-subscription" }, { status: 404 });
-  }
+export async function GET(req: NextRequest) {
   try {
-    const info = await getSubscriptionInfo(subId);
-    if (!info.portalUrl) {
-      return NextResponse.json({ error: "portal-unavailable" }, { status: 404 });
+    const res = await fetch("https://api.polar.sh/v1/customers/portal", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.POLAR_ACCESS_TOKEN}`,
+      },
+      body: JSON.stringify({
+        organization_id: process.env.POLAR_ORGANIZATION_ID,
+        return_url: `${process.env.NEXTAUTH_URL || "http://localhost:3001"}/app?portal=success`,
+      }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      return NextResponse.json({ error: `portal-failed: ${res.status}` }, { status: 502 });
     }
-    return NextResponse.json({ ok: true, url: info.portalUrl });
-  } catch (e) {
-    const message = (e as Error)?.message || "portal failed";
-    return NextResponse.json({ error: message.slice(0, 200) }, { status: 502 });
+
+    const json = await res.json() as { url?: string };
+    if (!json?.url) {
+      return NextResponse.json({ error: "portal-url-missing" }, { status: 502 });
+    }
+
+    return NextResponse.json({ url: json.url });
+  } catch (e: any) {
+    return NextResponse.json({ error: e?.message || "portal-failed" }, { status: 500 });
   }
 }
