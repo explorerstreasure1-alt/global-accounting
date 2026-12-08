@@ -3,24 +3,33 @@ import { auth } from "@/lib/auth/better-auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import crypto from "crypto";
 
 /** 6 haneli benzersiz özel kod (PIN) üretir. Tüm kullanıcılarda farklı olmalı. */
 function generatePin(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString(); // 100000-999999
+  return crypto.randomInt(100_000, 1_000_000).toString().padStart(6, "0"); // 100000-999999
 }
 
 async function generateUniquePin(): Promise<string> {
   if (!db) throw new Error("veritabani-yok");
-  let pin = generatePin();
   let attempts = 0;
-  while (attempts < 20) {
-    const existing = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.pinKodu, pin))
-      .limit(1);
-    if (!existing.length) return pin;
-    pin = generatePin();
+  while (attempts < 100) {
+    const pin = generatePin();
+    try {
+      const existing = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.pinKodu, pin))
+        .limit(1);
+      if (!existing.length) return pin;
+    } catch (e: any) {
+      // PostgreSQL unique constraint violation (23505) — aynı anda iki kayıt aynı PIN'i aldıysa tekrar dene
+      if (e?.code === "23505") {
+        attempts += 1;
+        continue;
+      }
+      throw e;
+    }
     attempts += 1;
   }
   throw new Error("pin-benzersiz-degil");
