@@ -166,7 +166,7 @@ type Veri = {
   projeRef?: string;
 };
 
-type Sekme = "ozet" | "canli" | "kisiler" | "gunluk" | "kullanicilar";
+type Sekme = "ozet" | "canli" | "kisiler" | "gunluk" | "kullanicilar" | "kurtarma";
 type OlayFiltre = "hepsi" | "ziyaret" | "giris";
 type KisiSirala = "son" | "giris" | "sayfa" | "email";
 
@@ -1712,6 +1712,7 @@ export default function AdminPanel() {
   const [kisiSirala, setKisiSirala] = useState<KisiSirala>("son");
   const [kisiYon, setKisiYon] = useState<1 | -1>(-1);
   const [gunAraligi, setGunAraligi] = useState(30);
+  const [kurtarmaAra, setKurtarmaAra] = useState("");
   const [simdi, setSimdi] = useState(() => Date.now());
   const istekRef = useRef(false);
 
@@ -1731,6 +1732,37 @@ export default function AdminPanel() {
   const [pinHedefId, setPinHedefId] = useState<string | null>(null);
   const [yeniPin, setYeniPin] = useState("");
   const [pinSonuc, setPinSonuc] = useState<string | null>(null);
+
+  // Hesap kurtarma talepleri
+  const [kurtarmaTalepleri, setKurtarmaTalepleri] = useState<Array<{
+    id: string;
+    userId: string;
+    email: string;
+    requestedAt: string;
+    approvedByAdminId: string | null;
+    approvedAt: string | null;
+    status: string;
+    token: string;
+    expiresAt: string;
+    ip: string | null;
+    createdAt: string;
+    userName: string | null;
+  }>>([]);
+  const [kurtarmaYukleniyor, setKurtarmaYukleniyor] = useState(false);
+
+  // Denetim günlüğü
+  const [auditLogs, setAuditLogs] = useState<Array<{
+    id: string;
+    adminId: string;
+    adminEmail: string;
+    action: string;
+    targetUserId: string | null;
+    targetEmail: string | null;
+    details: string | null;
+    createdAt: string;
+    ip: string | null;
+  }>>([]);
+  const [auditYukleniyor, setAuditYukleniyor] = useState(false);
 
   const yukle = useCallback(async () => {
     if (istekRef.current) return;
@@ -1777,6 +1809,57 @@ export default function AdminPanel() {
         /* kullanıcı listesi isteği başarısız olurSA, ana veri devam eder */
       } finally {
         setKullaniciYukleniyor(false);
+      }
+
+      // Kurtarma talepleri
+      try {
+        setKurtarmaYukleniyor(true);
+        const kr = await fetch("/api/admin/recovery-requests", { cache: "no-store" });
+        if (kr.ok) {
+          const kj = (await kr.json()) as { ok?: boolean; requests?: Array<{
+            id: string;
+            userId: string;
+            email: string;
+            requestedAt: string;
+            approvedByAdminId: string | null;
+            approvedAt: string | null;
+            status: string;
+            token: string;
+            expiresAt: string;
+            ip: string | null;
+            createdAt: string;
+            userName: string | null;
+          }> };
+          if (kj.ok && kj.requests) setKurtarmaTalepleri(kj.requests);
+        }
+      } catch {
+        /* kurtarma talebi isteği başarısız olurSA, ana veri devam eder */
+      } finally {
+        setKurtarmaYukleniyor(false);
+      }
+
+      // Denetim günlüğü
+      try {
+        setAuditYukleniyor(true);
+        const ar = await fetch("/api/admin/audit-log", { cache: "no-store" });
+        if (ar.ok) {
+          const aj = (await ar.json()) as { ok?: boolean; logs?: Array<{
+            id: string;
+            adminId: string;
+            adminEmail: string;
+            action: string;
+            targetUserId: string | null;
+            targetEmail: string | null;
+            details: string | null;
+            createdAt: string;
+            ip: string | null;
+          }> };
+          if (aj.ok && aj.logs) setAuditLogs(aj.logs);
+        }
+      } catch {
+        /* denetim günlüğü isteği başarısız olurSA, ana veri devam eder */
+      } finally {
+        setAuditYukleniyor(false);
       }
     } catch {
       setVeriHata("Sunucuya ulaşılamadı. Bağlantını kontrol edip yenile.");
@@ -2075,12 +2158,28 @@ export default function AdminPanel() {
                 rozet={kullanicilar.length}
                 onClick={() => setSekme("kullanicilar")}
               />
+              <SekmeDugmesi
+                aktif={sekme === "kurtarma"}
+                ad="Kurtarma Talepleri"
+                rozet={kurtarmaTalepleri.filter((t) => t.status === "pending").length}
+                onClick={() => setSekme("kurtarma")}
+              />
             </div>
 
             <div
               role="tabpanel"
               aria-label={
-                sekme === "ozet" ? "Özet" : sekme === "canli" ? "Canlı akış" : sekme === "kisiler" ? "Kişiler" : "Günlük"
+                sekme === "ozet"
+                  ? "Özet"
+                  : sekme === "canli"
+                    ? "Canlı akış"
+                    : sekme === "kisiler"
+                      ? "Kişiler"
+                      : sekme === "kullanicilar"
+                        ? "Kullanıcılar"
+                        : sekme === "kurtarma"
+                          ? "Kurtarma Talepleri"
+                          : "Günlük"
               }
             >
               {sekme === "ozet" ? <OzetSekmesi veri={veri} /> : null}
@@ -2193,6 +2292,221 @@ export default function AdminPanel() {
                   {kullaniciYukleniyor && (
                     <p className="text-sm text-slate-500">Kullanıcılar yükleniyor…</p>
                   )}
+                </div>
+              ) : null}
+
+              {sekme === "kurtarma" ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+                    <div className="mr-auto">
+                      <p className="text-sm font-bold text-slate-900">Hesap Kurtarma Talepleri</p>
+                      <p className="text-[11px] text-slate-500">
+                        Yönetici onaylı şifre sıfırlama ve PIN sıfırlama talepleri.
+                      </p>
+                    </div>
+                    <input
+                      value={kurtarmaAra}
+                      onChange={(e) => setKurtarmaAra(e.target.value)}
+                      placeholder="e-posta / durum / tarih ara"
+                      className="w-64 rounded-full border border-slate-300 px-3 py-1 text-xs outline-none focus:border-teal-600"
+                    />
+                  </div>
+
+                  {/* Kurumsal şifre sıfırlama talebi tablosu */}
+                  <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="px-4 py-2 font-bold" scope="col">E-posta</th>
+                            <th className="px-4 py-2 font-bold" scope="col">İstek Tarihi</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Durum</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Süre Dolumu</th>
+                            <th className="px-4 py-2 font-bold" scope="col">İşlem</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {kurtarmaTalepleri
+                            .filter((t) => {
+                              const q = kurtarmaAra.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                `${t.email} ${t.status} ${t.createdAt}`.toLowerCase().includes(q)
+                              );
+                            })
+                            .map((t) => {
+                              const onaylandi = t.status === "approved";
+                              const bekliyor = t.status === "pending";
+                              const reddedildi = t.status === "rejected";
+                              const tamamlandi = t.status === "completed";
+                              const expires = t.expiresAt ? new Date(t.expiresAt) : null;
+                              const gecmis = expires && expires < new Date();
+
+                              return (
+                                <tr key={t.id} className="border-t border-slate-100">
+                                  <td className="px-4 py-1.5 text-xs font-semibold text-slate-800 truncate max-w-[14rem]" title={t.email}>
+                                    {t.email}
+                                  </td>
+                                  <td className="px-4 py-1.5 text-xs text-slate-600" title={tamZaman(t.requestedAt)}>
+                                    {saatZaman(t.requestedAt)}
+                                  </td>
+                                  <td className="px-4 py-1.5 text-xs font-bold">
+                                    <span
+                                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                        bekliyor
+                                          ? "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                                          : onaylandi
+                                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                            : reddedildi
+                                              ? "bg-rose-50 text-rose-700 ring-1 ring-rose-200"
+                                              : "bg-slate-50 text-slate-600 ring-1 ring-slate-200"
+                                          }`}
+                                    >
+                                      {bekliyor ? "Bekliyor" : onaylandi ? "Onaylandı" : reddedildi ? "Reddedildi" : "Tamamlandı"}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-1.5 text-xs text-slate-600">
+                                    {gecmis ? "Süresi doldu" : expires ? saatZaman(t.expiresAt) : "—"}
+                                  </td>
+                                  <td className="px-4 py-1.5">
+                                    {bekliyor && !gecmis ? (
+                                      <>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const adminEmail = "yönetici"; // session'dan alınabilir
+                                            const adminId = "admin"; // session'dan alınabilir
+                                            const r = await fetch(`/api/admin/recovery-requests/${t.id}/approve`, {
+                                              method: "POST",
+                                              headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ adminId, adminEmail }),
+                                            });
+                                            const j = await r.json();
+                                            if (!r.ok || !j.ok) {
+                                              alert(j.error || "Onaylanamadı");
+                                              return;
+                                            }
+                                            alert(`Onaylandı. Yeni PIN: ${j.yeniPin}\nBu PIN'i kullanıcıya güvenli bir şekilde iletin.`);
+                                            void yukle();
+                                          }}
+                                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                                        >
+                                          Onayla
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={async () => {
+                                            const adminEmail = "yönetici";
+                                            const adminId = "admin";
+                                            const r = await fetch(`/api/admin/recovery-requests/${t.id}/reject`, {
+                                              method: "POST",
+                                              headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ adminId, adminEmail, reason: "Yönetici tarafından reddedildi" }),
+                                            });
+                                            const j = await r.json();
+                                            if (!r.ok || !j.ok) {
+                                              alert(j.error || "Reddedilemedi");
+                                              return;
+                                            }
+                                            alert("Reddedildi.");
+                                            void yukle();
+                                          }}
+                                          className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 ml-2"
+                                        >
+                                          Reddet
+                                        </button>
+                                      </>
+                                    ) : onaylandi ? (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        className="rounded-lg bg-emerald-200 px-3 py-1.5 text-xs font-bold text-emerald-800 cursor-not-allowed"
+                                      >
+                                        Onaylandı
+                                      </button>
+                                    ) : reddedildi ? (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        className="rounded-lg bg-rose-200 px-3 py-1.5 text-xs font-bold text-rose-800 cursor-not-allowed"
+                                      >
+                                        Reddedildi
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled
+                                        className="rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-bold text-slate-600 cursor-not-allowed"
+                                      >
+                                        Tamamlandı
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          {kurtarmaTalepleri.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-400">
+                                Kurtarma talebi yok
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  {/* Denetim günlüğü */}
+                  <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+                    <div className="border-b border-slate-100 px-4 py-3">
+                      <p className="text-sm font-bold text-slate-900">Yönetici Denetim Günlüğü</p>
+                      <p className="text-[11px] text-slate-500">
+                        Tüm yönetici işlemleri kayıt altına alınır (değiştirilemez).
+                      </p>
+                    </div>
+                    <div className="max-h-[30rem] overflow-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="px-4 py-2 font-bold" scope="col">Zaman</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Yönetici</th>
+                            <th className="px-4 py-2 font-bold" scope="col">İşlem</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Hedef Kullanıcı</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Açıklama</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {auditLogs.map((l) => (
+                            <tr key={l.id} className="border-t border-slate-100">
+                              <td className="px-4 py-1.5 text-xs text-slate-600" title={tamZaman(l.createdAt)}>
+                                {saatZaman(l.createdAt)}
+                              </td>
+                              <td className="px-4 py-1.5 text-xs text-slate-800 truncate max-w-[12rem]" title={l.adminEmail}>
+                                {l.adminEmail}
+                              </td>
+                              <td className="px-4 py-1.5 text-xs font-bold text-slate-700 capitalize">
+                                {l.action}
+                              </td>
+                              <td className="px-4 py-1.5 text-xs text-slate-600 truncate max-w-[12rem]" title={l.targetEmail || "-"}>
+                                {l.targetEmail || "—"}
+                              </td>
+                              <td className="px-4 py-1.5 text-xs text-slate-600 truncate max-w-[24rem]" title={l.details || "-"}>
+                                {l.details || "—"}
+                              </td>
+                            </tr>
+                          ))}
+                          {auditLogs.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-400">
+                                Denetim kaydı yok
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
                 </div>
               ) : null}
             </div>
