@@ -5,13 +5,12 @@ import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 /**
- * Sıralı şifre sıfırlama (e-posta kod gönderimi YOK):
- * 1. Anne adının ilk 3 harfi (büyük harf)
- * 2. Kayıt sırasında seçilen nesne
- * 3. Telefonun son 4 hanesi
- * 4. Kayıt sırasında verilen 6 haneli özel kod (PIN, BÜYÜK HARF)
- * Tüm adımlar doğruysa yeni şifre bcrypt ile hash'lenip kaydedilir.
- * PIN hatırlanmıyorsa kullanıcı yöneticiyle iletişime geçmelidir.
+ * Şifre sıfırlama — yönetici onaylı token gerekli.
+ * Akış:
+ * 1. Kullanıcı 5 adımlı doğrulamayı geçer → password_reset_token üretilebilir
+ * 2. Yönetici onayı → password_reset_approved = true
+ * 3. Kullanıcı token + yeni şifreyle bu uç noktaya istek atar
+ * Token tek kullanımlık ve 1 saat geçerlidir.
  */
 export const dynamic = "force-dynamic";
 
@@ -22,105 +21,69 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const {
-      email,
-      anneAdiIlk3,
-      nesne,
-      telefonSon4,
-      pinKodu,
-      yeniSifre,
-    } = body;
+    const { token, yeniSifre } = body;
 
-    if (!email || !anneAdiIlk3 || !nesne || !telefonSon4 || !pinKodu || !yeniSifre) {
+    if (!token || !yeniSifre) {
       return NextResponse.json(
-        { error: "tum_alanlar_zorunlu" },
+        { error: "token_ve_sifre_zorunlu" },
         { status: 400 },
       );
     }
 
     if (typeof yeniSifre !== "string" || yeniSifre.length < 6) {
-      return NextResponse.json(
-        { error: "sifre_cok_kisa" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "sifre_cok_kisa" }, { status: 400 });
     }
     if (yeniSifre.includes(" ")) {
-      return NextResponse.json(
-        { error: "sifre_bosluk_iceremez" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "sifre_bosluk_iceremez" }, { status: 400 });
     }
 
-    const emailLower = String(email).trim().toLowerCase();
-    const anne3 = String(anneAdiIlk3).trim().toUpperCase().slice(0, 3);
-    const nesneTrim = String(nesne).trim();
-    const telSon4 = String(telefonSon4).trim().slice(-4);
-    const pinUpper = String(pinKodu).trim().toUpperCase();
-
-    // Kullanıcıyı e-posta ile bul
     const user = await db
       .select({
         id: users.id,
         email: users.email,
-        anneAdi: users.anneAdi,
-        gizliNesne: users.gizliNesne,
-        telefon: users.telefon,
-        pinKodu: users.pinKodu,
+        passwordResetToken: users.passwordResetToken,
+        passwordResetExpires: users.passwordResetExpires,
+        passwordResetApproved: users.passwordResetApproved,
       })
       .from(users)
-      .where(eq(users.email, emailLower))
+      .where(eq(users.passwordResetToken, token))
       .limit(1);
 
     if (!user.length) {
-      // Kullanıcı yoksa bile aynı hata mesajını dön (email varlığı sızdırılmasın)
-      return NextResponse.json(
-        { error: "dogrulama_basarisiz" },
-        { status: 400 },
-      );
+      return NextResponse.json({ error: "token_gecersiz" }, { status: 400 });
     }
 
     const u = user[0];
 
-    // 1. Anne adının ilk 3 harfi (büyük harf)
-    const anneIlk3 = String(u.anneAdi || "").trim().toUpperCase().slice(0, 3);
-    if (anneIlk3 !== anne3) {
+    // Token süresi kontrolü
+    const expires = u.passwordResetExpires
+      ? new Date(u.passwordResetExpires)
+      : null;
+    if (!expires || expires < new Date()) {
+      return NextResponse.json({ error: "token_suresi_doldu" }, { status: 400 });
+    }
+
+    // Yönetici onayı kontrolü
+    if (!u.passwordResetApproved) {
       return NextResponse.json(
-        { error: "dogrulama_basarisiz" },
-        { status: 400 },
+        { error: "onay_gerekli", message: "Yönetici onayı gerekiyor." },
+        { status: 403 },
       );
     }
 
-    // 2. Seçilen nesne
-    if (String(u.gizliNesne || "").trim() !== nesneTrim) {
-      return NextResponse.json(
-        { error: "dogrulama_basarisiz" },
-        { status: 400 },
-      );
-    }
-
-    // 3. Telefonun son 4 hanesi
-    const telSon4Db = String(u.telefon || "").trim().slice(-4);
-    if (telSon4Db !== telSon4) {
-      return NextResponse.json(
-        { error: "dogrulama_basarisiz" },
-        { status: 400 },
-      );
-    }
-
-    // 4. 6 haneli PIN (BÜYÜK HARF)
-    if (String(u.pinKodu || "").trim().toUpperCase() !== pinUpper) {
-      return NextResponse.json(
-        { error: "pin_hatali" },
-        { status: 400 },
-      );
-    }
-
-    // Tüm adımlar doğru → şifreyi hash'le ve kaydet
+    // Şifreyi hash'le ve kaydet
     const passwordHash = await bcrypt.hash(yeniSifre, 12);
 
     await db
       .update(users)
-      .set({ passwordHash, updatedAt: new Date() })
+      .set({
+        passwordHash,
+        updatedAt: new Date(),
+        // Token'ı kullanıldı olarak işaretle (tek kullanımlık)
+        passwordResetToken: null,
+        passwordResetExpires: null,
+        passwordResetApproved: false,
+      })
       .where(eq(users.id, u.id));
 
     return NextResponse.json({
@@ -134,8 +97,7 @@ export async function POST(req: NextRequest) {
 }
 
 /**
- * PIN hatırlanmıyorsa yönetici iletişim bilgilerini döner.
- * Frontend bu bilgiyi gösterip kullanıcıyı yöneticiyle iletişime geçmeye yönlendirir.
+ * GET — PIN hatırlanmıyorsa yönetici iletişim bilgileri.
  */
 export async function GET() {
   return NextResponse.json({

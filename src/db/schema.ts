@@ -87,6 +87,12 @@ export const users = pgTable(
     subscription_ends_at: timestamp("subscription_ends_at", { mode: "date" }),
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
+    // Şifre sıfırlama / kurtarma alanları
+    passwordResetToken: varchar("password_reset_token", { length: 255 }),
+    passwordResetExpires: timestamp("password_reset_expires", { mode: "date" }),
+    passwordResetApproved: boolean("password_reset_approved").notNull().default(false),
+    recoveryAttempts: integer("recovery_attempts").notNull().default(0),
+    recoveryLockedUntil: timestamp("recovery_locked_until", { mode: "date" }),
   },
   (t) => ({
     emailIdx: index("users_email_idx").on(t.email),
@@ -417,6 +423,53 @@ export const sohbetMesajlari = pgTable(
   },
   (t) => ({
     businessIdIdx: index("sohbet_mesajlari_business_id_idx").on(t.businessId),
+  }),
+);
+
+// ---------- Hesap Kurtarma Sistemi Tabloları ----------
+
+export const accountRecoveryRequests = pgTable(
+  "account_recovery_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    requestedAt: timestamp("requested_at", { mode: "date" }).notNull().defaultNow(),
+    approvedByAdminId: uuid("approved_by_admin_id").references(() => users.id),
+    approvedAt: timestamp("approved_at", { mode: "date" }),
+    status: varchar("status", { length: 20 }).notNull().default("pending"), // pending | approved | rejected | completed
+    token: varchar("token", { length: 255 }).notNull().unique(),
+    expiresAt: timestamp("expires_at", { mode: "date" }).notNull(),
+    ip: varchar("ip", { length: 64 }),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+  },
+  (t) => ({
+    userIdIdx: index("recovery_requests_user_id_idx").on(t.userId),
+    tokenIdx: index("recovery_requests_token_idx").on(t.token),
+    statusIdx: index("recovery_requests_status_idx").on(t.status),
+  }),
+);
+
+export const adminAuditLog = pgTable(
+  "admin_audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    adminId: uuid("admin_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    adminEmail: varchar("admin_email", { length: 255 }).notNull(),
+    action: varchar("action", { length: 100 }).notNull(),
+    targetUserId: uuid("target_user_id").references(() => users.id),
+    targetEmail: varchar("target_email", { length: 255 }),
+    details: text("details"),
+    createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
+    ip: varchar("ip", { length: 64 }),
+  },
+  (t) => ({
+    adminIdIdx: index("audit_log_admin_id_idx").on(t.adminId),
+    createdAtIdx: index("audit_log_created_at_idx").on(t.createdAt),
   }),
 );
 

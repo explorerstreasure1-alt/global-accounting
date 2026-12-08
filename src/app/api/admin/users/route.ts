@@ -36,10 +36,9 @@ export async function GET() {
         id: u.id,
         email: u.email,
         anneAdi: u.anneAdi,
-        gizliNesne: u.gizliNesne,
         telefon: u.telefon,
-        pinKodu: u.pinKodu,
         role: u.role,
+        // Hassas bilgiler (pinKodu, gizliNesne) yönetici panelinde gösterilmez.
       })),
     });
   } catch (e: any) {

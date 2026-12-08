@@ -237,3 +237,38 @@ export type AktifZiyaret = Ziyaret & {
   soyad: string;
   telefon: string;
 };
+
+/** ---------- Hesap Kurtarma Sistemi Tipleri ---------- */
+
+export type RecoveryStatus = "pending" | "approved" | "rejected" | "completed";
+
+export type AccountRecoveryRequest = {
+  id: string;
+  userId: string;
+  email: string;
+  requestedAt: string;
+  approvedByAdminId: string | null;
+  approvedAt: string | null;
+  status: RecoveryStatus;
+  token: string;
+  expiresAt: string;
+  ip: string | null;
+  createdAt: string;
+};
+
+export type AdminAuditLog = {
+  id: string;
+  adminId: string;
+  adminEmail: string;
+  action: string;
+  targetUserId: string | null;
+  targetEmail: string | null;
+  details: string | null;
+  createdAt: string;
+  ip: string | null;
+};
+
+export type RecoveryRequestWithUser = AccountRecoveryRequest & {
+  userEmail: string;
+  userName: string | null;
+};
