@@ -7,13 +7,17 @@ import { resolveDb } from "@/lib/tenant";
 export const dynamic = "force-dynamic";
 
 const KayitSchema = z.object({
-  tarih: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  aciklama: z.string().max(500).optional(),
+  tarih: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Geçersiz tarih (YYYY-MM-DD)").optional(),
+  aciklama: z.string().min(1, "Açıklama zorunlu").max(500),
   kategori: z.string().max(50).optional(),
   gelir: z.number().min(0).max(1_000_000_000).optional(),
   gider: z.number().min(0).max(1_000_000_000).optional(),
   odemeTipi: z.enum(["Nakit", "Kart", "Havale"]).optional(),
-});
+}).refine((d) => {
+  const gelir = Number(d.gelir || 0);
+  const gider = Number(d.gider || 0);
+  return gelir > 0 || gider > 0;
+}, "Gelir veya giderden en az biri sıfırdan büyük olmalı");
 
 export async function GET() {
   const { db, gate } = await resolveDb();
@@ -42,7 +46,7 @@ export async function POST(request: Request) {
     : ((KATEGORI_ESKI[kategoriRaw] ?? "Other") as Kategori);
   const kayit = await db.createKayit({
     tarih: String(b.tarih || toISODate()),
-    aciklama: String(b.aciklama || ""),
+    aciklama: String(b.aciklama || "").trim().slice(0, 500),
     kategori,
     gelir: Number(b.gelir || 0),
     gider: Number(b.gider || 0),
