@@ -16,8 +16,6 @@ import {
   accounts,
   verifications,
 } from "@/db/schema";
-import { sendResetEmail, sendVerificationEmail } from "@/lib/email";
-
 if (!process.env.BETTER_AUTH_SECRET) {
   throw new Error("BETTER_AUTH_SECRET ortam değişkeni zorunludur");
 }
@@ -42,12 +40,6 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
-    sendResetPassword: async ({ user, token }: { user: { email: string }; token: string }) => {
-      await sendResetEmail(user.email, token);
-    },
-    sendVerificationEmail: async ({ user, token }: { user: { email: string }; token: string }) => {
-      await sendVerificationEmail(user.email, token);
-    },
   },
   session: {
     expiresIn: 30 * 24 * 60 * 60,

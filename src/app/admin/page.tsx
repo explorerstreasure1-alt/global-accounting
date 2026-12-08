@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cihazEtiketi } from "@/lib/cihaz";
@@ -166,7 +166,7 @@ type Veri = {
   projeRef?: string;
 };
 
-type Sekme = "ozet" | "canli" | "kisiler" | "gunluk";
+type Sekme = "ozet" | "canli" | "kisiler" | "gunluk" | "kullanicilar";
 type OlayFiltre = "hepsi" | "ziyaret" | "giris";
 type KisiSirala = "son" | "giris" | "sayfa" | "email";
 
@@ -1715,6 +1715,23 @@ export default function AdminPanel() {
   const [simdi, setSimdi] = useState(() => Date.now());
   const istekRef = useRef(false);
 
+  // Yönetici — kullanıcı / PIN yönetimi
+  const [kullanicilar, setKullanicilar] = useState<Array<{
+    id: string;
+    email: string;
+    anneAdi: string;
+    gizliNesne: string;
+    telefon: string;
+    pinKodu: string;
+    role: string;
+  }>>([]);
+  const [kullaniciYukleniyor, setKullaniciYukleniyor] = useState(false);
+  const [kullaniciPinAra, setKullaniciPinAra] = useState("");
+  const [pinGuncellemeMod, setPinGuncellemeMod] = useState(false);
+  const [pinHedefId, setPinHedefId] = useState<string | null>(null);
+  const [yeniPin, setYeniPin] = useState("");
+  const [pinSonuc, setPinSonuc] = useState<string | null>(null);
+
   const yukle = useCallback(async () => {
     if (istekRef.current) return;
     istekRef.current = true;
@@ -1736,6 +1753,31 @@ export default function AdminPanel() {
       setOturum(true);
       setVeriHata("");
       setSonBasarili(new Date());
+
+      // Yönetici: kullanıcı / PIN listesini yükle
+      try {
+        setKullaniciYukleniyor(true);
+        const ur = await fetch("/api/admin/users", { cache: "no-store" });
+        if (ur.ok) {
+          const uj = (await ur.json()) as {
+            ok?: boolean;
+            users?: Array<{
+              id: string;
+              email: string;
+              anneAdi: string;
+              gizliNesne: string;
+              telefon: string;
+              pinKodu: string;
+              role: string;
+            }>;
+          };
+          if (uj.ok && uj.users) setKullanicilar(uj.users);
+        }
+      } catch {
+        /* kullanıcı listesi isteği başarısız olurSA, ana veri devam eder */
+      } finally {
+        setKullaniciYukleniyor(false);
+      }
     } catch {
       setVeriHata("Sunucuya ulaşılamadı. Bağlantını kontrol edip yenile.");
     } finally {
@@ -2027,6 +2069,12 @@ export default function AdminPanel() {
                 onClick={() => setSekme("kisiler")}
               />
               <SekmeDugmesi aktif={sekme === "gunluk"} ad="Günlük" rozet={30} onClick={() => setSekme("gunluk")} />
+              <SekmeDugmesi
+                aktif={sekme === "kullanicilar"}
+                ad="Kullanıcılar"
+                rozet={kullanicilar.length}
+                onClick={() => setSekme("kullanicilar")}
+              />
             </div>
 
             <div
@@ -2062,6 +2110,91 @@ export default function AdminPanel() {
               {sekme === "gunluk" ? (
                 <GunlukSekmesi veri={veri} gunAraligi={gunAraligi} setGunAraligi={setGunAraligi} />
               ) : null}
+              {sekme === "kullanicilar" ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
+                    <div className="mr-auto">
+                      <p className="text-sm font-bold text-slate-900">Kullanıcı Kayıtları & 6 Haneli PIN</p>
+                      <p className="text-[11px] text-slate-500">
+                        Tüm kullanıcılar ve atanan benzersiz PIN kodları. Yönetici PIN&apos;i görüntüler veya atar.
+                      </p>
+                    </div>
+                    <input
+                      value={kullaniciPinAra}
+                      onChange={(e) => setKullaniciPinAra(e.target.value)}
+                      placeholder="e-posta / telefon / PIN ara"
+                      className="w-64 rounded-full border border-slate-300 px-3 py-1 text-xs outline-none focus:border-teal-600"
+                    />
+                  </div>
+                  <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead className="bg-slate-50 text-left text-[10px] uppercase tracking-wider text-slate-500">
+                          <tr>
+                            <th className="px-4 py-2 font-bold" scope="col">E-posta</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Anne Adı</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Güvenlik Nesnesi</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Telefon</th>
+                            <th className="px-4 py-2 font-bold" scope="col">6 Haneli PIN</th>
+                            <th className="px-4 py-2 font-bold" scope="col">Rol</th>
+                            <th className="px-4 py-2 font-bold" scope="col">İşlem</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {kullanicilar
+                            .filter((u) => {
+                              const q = kullaniciPinAra.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                `${u.email} ${u.anneAdi} ${u.gizliNesne} ${u.telefon} ${u.pinKodu}`
+                                  .toLowerCase()
+                                  .includes(q)
+                              );
+                            })
+                            .map((u) => (
+                              <tr key={u.id} className="border-t border-slate-100">
+                                <td className="px-4 py-1.5 text-xs font-semibold text-slate-800 truncate max-w-[14rem]" title={u.email}>
+                                  {u.email}
+                                </td>
+                                <td className="px-4 py-1.5 text-xs text-slate-700">{u.anneAdi}</td>
+                                <td className="px-4 py-1.5 text-xs text-slate-700">{u.gizliNesne}</td>
+                                <td className="px-4 py-1.5 text-xs text-slate-700">{u.telefon}</td>
+                                <td className="px-4 py-1.5 text-xs font-mono font-bold text-teal-800">
+                                  {u.pinKodu}
+                                </td>
+                                <td className="px-4 py-1.5 text-xs text-slate-700 capitalize">{u.role}</td>
+                                <td className="px-4 py-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPinHedefId(u.id);
+                                      setYeniPin(u.pinKodu);
+                                      setPinGuncellemeMod(true);
+                                      setPinSonuc(null);
+                                    }}
+                                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                                  >
+                                    PIN Düzenle
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          {kullanicilar.length === 0 ? (
+                            <tr>
+                              <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-400">
+                                Kullanıcı bulunamadı
+                              </td>
+                            </tr>
+                          ) : null}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  {kullaniciYukleniyor && (
+                    <p className="text-sm text-slate-500">Kullanıcılar yükleniyor…</p>
+                  )}
+                </div>
+              ) : null}
             </div>
 
             <p className="pb-6 text-center text-[11px] text-slate-400">
@@ -2073,6 +2206,85 @@ export default function AdminPanel() {
           <p className="text-sm text-slate-500">Veri açılamadı — yenile.</p>
         )}
       </div>
+
+            {pinGuncellemeMod && pinHedefId ? (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="rounded-2xl bg-white p-6 shadow-2xl w-full max-w-md">
+                  <h2 className="text-lg font-bold text-slate-900 mb-1">6 Haneli PIN Ata</h2>
+                  <p className="text-xs text-slate-600 mb-4">
+                    Hedef:{ " " }
+                    {kullanicilar.find((u) => u.id === pinHedefId)?.email}
+                  </p>
+                  <input
+                    type="text"
+                    value={yeniPin}
+                    onChange={(e) => setYeniPin(e.target.value)}
+                    maxLength={6}
+                    placeholder="6 haneli PIN (BÜYÜK HARF)"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center uppercase focus:border-teal-600"
+                  />
+                  {pinSonuc ? (
+                    <p className={`mt-2 text-xs ${pinSonuc.includes("başarılı") ? "text-teal-700" : "text-rose-700"}`}>
+                      {pinSonuc}
+                    </p>
+                  ) : null}
+                  <div className="mt-4 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPinGuncellemeMod(false);
+                        setPinHedefId(null);
+                        setYeniPin("");
+                        setPinSonuc(null);
+                      }}
+                      className="rounded-lg px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+                    >
+                      İptal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!yeniPin || yeniPin.trim().length !== 6) {
+                          setPinSonuc("PIN 6 haneli olmalıdır");
+                          return;
+                        }
+                        try {
+                          const r = await fetch("/api/admin/users", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ targetUserId: pinHedefId, pinKodu: yeniPin.trim() }),
+                          });
+                          const j = await r.json();
+                          if (!r.ok || !j.ok) {
+                            setPinSonuc(j.error || "PIN güncellenemedi");
+                            return;
+                          }
+                          setPinSonuc("PIN başarıyla güncellendi");
+                          setKullanicilar((prev) =>
+                            prev.map((u) =>
+                              u.id === pinHedefId
+                                ? { ...u, pinKodu: yeniPin.trim().toUpperCase() }
+                                : u
+                            )
+                          );
+                          setTimeout(() => {
+                            setPinGuncellemeMod(false);
+                            setPinHedefId(null);
+                            setYeniPin("");
+                            setPinSonuc(null);
+                          }, 1500);
+                        } catch {
+                          setPinSonuc("Sunucu hatası");
+                        }
+                      }}
+                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700"
+                    >
+                      PIN&apos;i Ata
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : null}
     </div>
   );
 }

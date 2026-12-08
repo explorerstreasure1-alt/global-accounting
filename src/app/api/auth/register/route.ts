@@ -4,24 +4,26 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 
+/** 6 haneli benzersiz özel kod (PIN) üretir. Tüm kullanıcılarda farklı olmalı. */
 function generatePin(): string {
-  return Math.floor(1000 + Math.random() * 9000).toString();
+  return Math.floor(100000 + Math.random() * 900000).toString(); // 100000-999999
 }
 
 async function generateUniquePin(): Promise<string> {
+  if (!db) throw new Error("veritabani-yok");
   let pin = generatePin();
   let attempts = 0;
-  while (attempts < 10) {
-    const existing = await db!
+  while (attempts < 20) {
+    const existing = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.recoveryPin, pin))
+      .where(eq(users.pinKodu, pin))
       .limit(1);
     if (!existing.length) return pin;
     pin = generatePin();
     attempts += 1;
   }
-  return pin;
+  throw new Error("pin-benzersiz-degil");
 }
 
 export const dynamic = "force-dynamic";
@@ -29,8 +31,9 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, password, username, secretObject, phoneLast4, secretAnswer } = body;
+    const { email, password, anneAdi, gizliNesne, telefon } = body;
 
+    // --- Validasyon ---
     if (!email || !password) {
       return NextResponse.json(
         { error: "email_and_password_required" },
@@ -40,24 +43,35 @@ export async function POST(req: NextRequest) {
     if (typeof password !== "string" || password.length < 6) {
       return NextResponse.json({ error: "password_too_short" }, { status: 400 });
     }
-    if (password !== body.confirmPassword) {
-      return NextResponse.json({ error: "passwords_do_not_match" }, { status: 400 });
-    }
     if (password.includes(" ")) {
       return NextResponse.json({ error: "password_no_spaces" }, { status: 400 });
     }
-    if (!secretObject || !phoneLast4 || !secretAnswer) {
+    if (!anneAdi || String(anneAdi).trim().length < 2) {
       return NextResponse.json(
-        { error: "security_info_required" },
+        { error: "anne_adi_required" },
         { status: 400 },
       );
     }
+    if (!gizliNesne || String(gizliNesne).trim().length < 1) {
+      return NextResponse.json(
+        { error: "gizli_nesne_required" },
+        { status: 400 },
+      );
+    }
+    if (!telefon || String(telefon).trim().length < 7) {
+      return NextResponse.json({ error: "telefon_required" }, { status: 400 });
+    }
 
+    const normalizedAnneAdi = String(anneAdi).trim().toUpperCase();
+    const normalizedNesne = String(gizliNesne).trim();
+    const normalizedTelefon = String(telefon).trim();
+
+    // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir, daha sonra email kod gönderilmez)
     const signUpResponse = await auth.api.signUpEmail({
       body: {
-        email,
+        email: email.trim().toLowerCase(),
         password,
-        name: username || email.split("@")[0],
+        name: email.trim().split("@")[0],
       },
       headers: Object.fromEntries(req.headers.entries()),
     } as any);
@@ -68,26 +82,32 @@ export async function POST(req: NextRequest) {
     }
 
     const userId = signUpData.user.id;
-    const recoveryPin = await generateUniquePin();
 
-    await db!
+    // Benzersiz 6 haneli PIN üret ve kullanıcı kaydına ekle
+    const pinKodu = await generateUniquePin();
+
+    if (!db) {
+      return NextResponse.json({ error: "veritabani-yok" }, { status: 500 });
+    }
+
+    await db
       .update(users)
       .set({
-        secretObject: String(secretObject).trim().slice(0, 100),
-        phoneLast4: String(phoneLast4).trim().slice(0, 4),
-        secretAnswer: String(secretAnswer).trim().toUpperCase().slice(0, 3),
-        recoveryPin,
+        anneAdi: normalizedAnneAdi,
+        gizliNesne: normalizedNesne,
+        telefon: normalizedTelefon,
+        pinKodu,
         updatedAt: new Date(),
       })
       .where(eq(users.id, userId));
 
     return NextResponse.json({
       ok: true,
-      user: signUpData.user,
+      user: { id: userId, email: signUpData.user.email },
       session: signUpData.session,
-      recoveryPin,
+      pinKodu,
       warning:
-        "BU PIN'I KOPYALAYIN, KİMSEYLE PAYLAŞMAYIN. Pinizi kaydetmezseniz veya unutursanız hesabınız kurtarılamaz ve yönetici ile iletişime geçmeniz gerekecek.",
+        "BU 6 HANELI ÖZEL KODU (PIN) KOPYALAYIN VE GÜVENLI BİR YERE SAKLAYIN. Kodu kimseyle paylaşmayın. Pinizi unutursanız veya kaydederseniz hesap kurtarımı yalnızca yönetici ile mümkündür.",
     });
   } catch (e: any) {
     console.error("[auth register]", e?.message || e);

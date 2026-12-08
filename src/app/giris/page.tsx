@@ -4,21 +4,50 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n";
 
-const POLAR_CHECKOUT_URL = "https://buy.polar.sh/polar_cl_Lb6C7NUnrIP1u43szym4EELlESEb0nReJcAeh3x3QmM";
-const POLAR_CHECKOUT_URL_TR = "https://buy.polar.sh/polar_cl_vJj2d3ZtZmHpQN03Iloc23jWTD6yDc5tIgPAr2xnXiN";
-const POLAR_CHECKOUT_URL_NG = "https://buy.polar.sh/polar_cl_xU8Cw3YKSPO24tWpsbH2v5p4MFYVfiyfA83H912CPp0";
+/** Kayıt sırasında seçilebilecek önceden tanımlanmış güvenlik nesneleri. */
+const GIZLI_NESENELER = ["Anahtar", "Saat", "Gözlük", "Yüzük", "Cüzdan", "Pusula"];
 
 export default function GirisPage() {
   const router = useRouter();
   const { t, locale } = useT();
-  const [mode, setMode] = useState<"login" | "register" | "forgot">("register");
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("register");
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | null>(null); // forgot sıralı adımları
+
   const [email, setEmail] = useState("");
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(""); // geriye uyumluluk, kullanılmayabilir
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [hata, setHata] = useState<string | null>(null);
   const [bilgi, setBilgi] = useState<string | null>(null);
+
+  // Kayıt ekstra alanları
+  const [anneAdi, setAnneAdi] = useState("");
+  const [gizliNesne, setGizliNesne] = useState("");
+  const [telefon, setTelefon] = useState("");
+
+  // Şifre sıfırlama sıralı adım alanları
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetAnne3, setResetAnne3] = useState("");
+  const [resetNesne, setResetNesne] = useState("");
+  const [resetTelSon4, setResetTelSon4] = useState("");
+  const [resetPin, setResetPin] = useState("");
+  const [resetYeniSifre, setResetYeniSifre] = useState("");
+  const [resetYeniSifre2, setResetYeniSifre2] = useState("");
+  const [resetStepHata, setResetStepHata] = useState<string | null>(null);
+
+  // Üretilen PIN (kayıt sonrası gösterilir)
+  const [gosterilenPin, setGosterilenPin] = useState<string | null>(null);
+
+  const btnLabel = busy
+    ? "…"
+    : mode === "register"
+      ? t("giris_go_reg") || "Kayıt Ol"
+      : mode === "forgot"
+        ? t("giris_reset_btn") || "Başlat"
+        : mode === "reset"
+          ? t("giris_pass_change_btn") || "Şifreyi Güncelle"
+          : t("giris_go_login") || "Giriş Yap";
 
   function nextPath(): string {
     try {
@@ -35,40 +64,76 @@ export default function GirisPage() {
     setHata(null);
     setBilgi(null);
     try {
-      if (mode === "forgot") {
-        const res = await fetch("/api/auth/forgot-password", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim() }),
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "şifre sıfırlama hatası");
-        setBilgi("E-posta adresinize sıfırlama bağlantısı gönderildi (varsa).");
-        setMode("login");
-        return;
-      }
-
       if (mode === "register") {
-        if (!username.trim()) throw new Error("Kullanıcı adı zorunludur");
-        if (password.length < 6) throw new Error("Şifre en az 6 karakter olmalıdır");
+        if (!email.trim()) throw new Error("E-posta zorunludur");
+        if (!password || password.length < 6) throw new Error("Şifre en az 6 karakter olmalıdır");
         if (password !== confirmPassword) throw new Error("Şifreler eşleşmiyor");
+        if (password.includes(" ")) throw new Error("Şifre boşluk içeremez");
+        if (!anneAdi.trim() || anneAdi.trim().length < 2) throw new Error("Anne adı en az 2 karakter olmalıdır");
+        if (!gizliNesne) throw new Error("Güvenlik nesnesi seçiniz");
+        if (!telefon.trim() || telefon.trim().length < 7) throw new Error("Geçerli telefon numarası giriniz");
+
         const res = await fetch("/api/auth/register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email: email.trim(), username: username.trim(), password }),
+          body: JSON.stringify({
+            email: email.trim(),
+            password,
+            anneAdi: anneAdi.trim(),
+            gizliNesne: gizliNesne.trim(),
+            telefon: telefon.trim(),
+          }),
         });
-        if (!res.ok) {
-          const json = await res.json();
-          throw new Error(json.error || "kayıt hatası");
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "kayıt hatası");
+        if (json.pinKodu) {
+          setGosterilenPin(json.pinKodu);
+          setMode("register");
+          setBilgi(
+            "Hesabınız oluşturuldu. Aşağıdaki 6 haneli özel kodu (PIN) kopyalayıp güvenli bir yerde saklayın. Bu kodunuzu unutursanız hesap kurtarımı yalnızca yönetici ile mümkündür.",
+          );
+        } else {
+          setBilgi("Hesabınız oluşturuldu. Giriş yapabilirsiniz.");
+          setMode("login");
         }
-        setBilgi("Hesabınız oluşturuldu. Giriş yapabilirsiniz.");
-        setMode("login");
-        setUsername("");
-        setPassword("");
-        setConfirmPassword("");
         return;
       }
 
+      if (mode === "forgot") {
+        // Şifre sıfırlama sıralı akışına başla (e-posta kod gönderilmez)
+        if (!resetEmail.trim()) throw new Error("E-posta zorunludur");
+        setStep(1);
+        setBilgi("Şifre sıfırlama adımları başlatıldı. Lütfen sırayla bilgileri girin.");
+        return;
+      }
+
+      if (mode === "reset") {
+        // Sıralı doğrulama tamamlandıktan sonra yeni şifre
+        if (!resetYeniSifre || resetYeniSifre.length < 6) throw new Error("Yeni şifre en az 6 karakter olmalıdır");
+        if (resetYeniSifre !== resetYeniSifre2) throw new Error("Yeni şifreler eşleşmiyor");
+        if (resetYeniSifre.includes(" ")) throw new Error("Yeni şifre boşluk içeremez");
+
+        const res = await fetch("/api/auth/reset-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: resetEmail.trim(),
+            anneAdiIlk3: resetAnne3.trim(),
+            nesne: resetNesne.trim(),
+            telefonSon4: resetTelSon4.trim(),
+            pinKodu: resetPin.trim(),
+            yeniSifre: resetYeniSifre,
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "şifre sıfırlama hatası");
+        setBilgi("Şifreniz başarıyla sıfırlandı. Giriş yapabilirsiniz.");
+        setMode("login");
+        setStep(null);
+        return;
+      }
+
+      // login
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -87,17 +152,69 @@ export default function GirisPage() {
     }
   }
 
+  // Sıralı şifre sıfırlama adım doğrulama (her adım sunucuya gitmeden önce lokal kontrol, son adımda reset-mode)
+  function ileriAdim() {
+    if (step === 1) {
+      if (!resetAnne3.trim()) { setResetStepHata("Anne adının ilk 3 harfini giriniz"); return; }
+      setStep(2);
+      setResetStepHata(null);
+    } else if (step === 2) {
+      if (!resetNesne.trim()) { setResetStepHata("Güvenlik nesnesini seçiniz"); return; }
+      setStep(3);
+      setResetStepHata(null);
+    } else if (step === 3) {
+      if (!resetTelSon4.trim() || resetTelSon4.trim().length !== 4) { setResetStepHata("Telefonun son 4 hanesini giriniz"); return; }
+      setStep(4);
+      setResetStepHata(null);
+    } else if (step === 4) {
+      if (!resetPin.trim() || resetPin.trim().length !== 6) { setResetStepHata("6 haneli PIN kodunu giriniz"); return; }
+      setMode("reset");
+      setStep(null);
+      setResetStepHata(null);
+    }
+  }
+
+  function geriAdim() {
+    if (step === 2) setStep(1);
+    else if (step === 3) setStep(2);
+    else if (step === 4) setStep(3);
+    setResetStepHata(null);
+  }
+
+  function copyPin() {
+    if (!gosterilenPin) return;
+    navigator.clipboard.writeText(gosterilenPin).then(() => {
+      setBilgi("PIN kopyalandı. Güvenli bir yerde saklayın.");
+    });
+  }
+
   return (
     <div className="grid min-h-screen place-items-center bg-gradient-to-b from-slate-50 to-slate-100 p-6">
-      <div className="w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-xl">
         <p className="text-center text-xs font-bold uppercase tracking-[0.2em] text-teal-700">Shop Ledger</p>
+
+        {/* Başlık */}
         <h1 className="mt-2 text-center text-2xl font-extrabold">
-          {mode === "register" ? t("giris_reg_t") : mode === "forgot" ? (t("giris_forgot_t") || "Şifremi unuttum") : t("giris_login_t")}
+          {mode === "register"
+            ? t("giris_reg_t") || "Hesap Oluştur"
+            : mode === "forgot"
+              ? t("giris_forgot_t") || "Şifre Sıfırlama"
+              : mode === "reset"
+                ? t("giris_reset_t") || "Yeni Şifre Belirle"
+                : t("giris_login_t") || "Giriş Yap"}
         </h1>
         <p className="mt-1 text-center text-xs text-slate-500">
-          {mode === "register" ? t("giris_reg_sub") : mode === "forgot" ? (t("giris_forgot_sub") || "E-postanıza sıfırlama bağlantısı gönderilecek.") : t("giris_login_sub")}
+          {mode === "register"
+            ? t("giris_reg_sub") || "Hesabınız için aşağıdaki bilgileri doldurun."
+            : mode === "forgot"
+              ? t("giris_forgot_sub") || "Şifrenizi sıfırlamak için sırayla bilgileri girin."
+              : mode === "reset"
+                ? t("giris_reset_sub") || "Yeni şifrenizi belirleyin."
+                : t("giris_login_sub") || "E-posta ve şifrenizle giriş yapın."}
         </p>
-        {mode !== "forgot" ? (
+
+        {/* Sekmeler (register / login) */}
+        {mode !== "forgot" && mode !== "reset" ? (
           <div className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1 text-sm">
             {(["register", "login"] as const).map((m) => (
               <button
@@ -106,102 +223,295 @@ export default function GirisPage() {
                 onClick={() => { setMode(m); setHata(null); setBilgi(null); }}
                 className={`rounded-full py-1.5 ${mode === m ? "bg-slate-900 text-white" : "text-slate-600"}`}
               >
-                {m === "register" ? t("giris_tab_reg") : t("giris_tab_login")}
+                {m === "register" ? t("giris_tab_reg") || "Kayıt" : t("giris_tab_login") || "Giriş"}
               </button>
             ))}
           </div>
         ) : null}
+
         <form onSubmit={gonder} className="mt-4 grid gap-2">
+          {/* E-posta (tüm modlarda) */}
           <input
             type="email"
             required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={t("giris_email")}
+            value={mode === "forgot" || mode === "reset" ? resetEmail : email}
+            onChange={(e) => {
+              if (mode === "forgot" || mode === "reset") setResetEmail(e.target.value);
+              else setEmail(e.target.value);
+            }}
+            placeholder={t("giris_email") || "E-posta adresi"}
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
           />
+
+          {/* Kayıt ekstra alanları */}
           {mode === "register" ? (
-            <input
-              type="text"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="Kullanıcı adı"
-              className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
-            />
-          ) : null}
-          {mode !== "forgot" ? (
             <>
+              <input
+                type="text"
+                required
+                value={anneAdi}
+                onChange={(e) => setAnneAdi(e.target.value)}
+                placeholder="Anne Adı (büyük harf olarak kaydedilir)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+              <select
+                required
+                value={gizliNesne}
+                onChange={(e) => setGizliNesne(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="">Güvenlik Nesnesi Seçin</option>
+                {GIZLI_NESENELER.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+              <input
+                type="tel"
+                required
+                value={telefon}
+                onChange={(e) => setTelefon(e.target.value)}
+                placeholder="Telefon Numarası"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
               <input
                 type="password"
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "register" ? "Yeni şifre (min 6)" : t("giris_pass")}
+                placeholder="Yeni Şifre (min 6)"
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
-              {mode === "register" ? (
+              <input
+                type="password"
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Şifre Tekrarı"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+            </>
+          ) : null}
+
+          {/* Şifre (login ve reset) */}
+          {(mode === "login" || mode === "reset") && (
+            <>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={mode === "reset" ? resetYeniSifre : password}
+                onChange={(e) => {
+                  if (mode === "reset") setResetYeniSifre(e.target.value);
+                  else setPassword(e.target.value);
+                }}
+                placeholder={mode === "reset" ? "Yeni Şifre (min 6)" : t("giris_pass") || "Şifre"}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+              {mode === "reset" ? (
                 <input
                   type="password"
                   required
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Şifre tekrarı"
+                  minLength={6}
+                  value={resetYeniSifre2}
+                  onChange={(e) => setResetYeniSifre2(e.target.value)}
+                  placeholder="Yeni Şifre (tekrar)"
                   className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
                 />
               ) : null}
             </>
-          ) : null}
+          )}
+
+          {/* Şifre sıfırlama sıralı adımlar */}
+          {mode === "forgot" && step === 1 && (
+            <>
+              <input
+                type="text"
+                required
+                value={resetAnne3}
+                onChange={(e) => setResetAnne3(e.target.value)}
+                placeholder="Anne Adının İlk 3 Harfi (BÜYÜK HARF)"
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+              <div className="flex justify-between mt-1">
+                <button
+                  type="button"
+                  onClick={() => { setStep(null); setHata(null); setBilgi(null); }}
+                  className="text-xs text-slate-500 underline"
+                >
+                  İptal
+                </button>
+                <button
+                  type="button"
+                  onClick={ileriAdim}
+                  disabled={busy}
+                  className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  İleri
+                </button>
+              </div>
+            </>
+          )}
+          {mode === "forgot" && step === 2 && (
+            <>
+              <select
+                required
+                value={resetNesne}
+                onChange={(e) => setResetNesne(e.target.value)}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              >
+                <option value="">Güvenlik Nesnesi</option>
+                {GIZLI_NESENELER.map((n) => (
+                  <option key={n} value={n}>{n}</option>
+                ))}
+              </select>
+              <div className="flex justify-between mt-1 gap-2">
+                <button
+                  type="button"
+                  onClick={geriAdim}
+                  className="text-xs text-slate-500 underline"
+                >
+                  Geri
+                </button>
+                <button
+                  type="button"
+                  onClick={ileriAdim}
+                  disabled={busy}
+                  className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  İleri
+                </button>
+              </div>
+            </>
+          )}
+          {mode === "forgot" && step === 3 && (
+            <>
+              <input
+                type="tel"
+                required
+                value={resetTelSon4}
+                onChange={(e) => setResetTelSon4(e.target.value)}
+                placeholder="Telefonun Son 4 Hane"
+                maxLength={4}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+              <div className="flex justify-between mt-1 gap-2">
+                <button
+                  type="button"
+                  onClick={geriAdim}
+                  className="text-xs text-slate-500 underline"
+                >
+                  Geri
+                </button>
+                <button
+                  type="button"
+                  onClick={ileriAdim}
+                  disabled={busy}
+                  className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  İleri
+                </button>
+              </div>
+            </>
+          )}
+          {mode === "forgot" && step === 4 && (
+            <>
+              <input
+                type="text"
+                required
+                value={resetPin}
+                onChange={(e) => setResetPin(e.target.value)}
+                placeholder="6 Haneli Özel Kod (PIN, BÜYÜK HARF)"
+                maxLength={6}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+              />
+              <div className="flex justify-between mt-1 gap-2">
+                <button
+                  type="button"
+                  onClick={geriAdim}
+                  className="text-xs text-slate-500 underline"
+                >
+                  Geri
+                </button>
+                <button
+                  type="button"
+                  onClick={ileriAdim}
+                  disabled={busy}
+                  className="rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                >
+                  Tamamla
+                </button>
+              </div>
+              {resetStepHata && <p className="text-xs text-rose-700 mt-1">{resetStepHata}</p>}
+            </>
+          )}
+
           {hata ? <p className="text-xs text-rose-700">{hata}</p> : null}
           {bilgi ? <p className="rounded-xl bg-teal-50 px-3 py-2 text-xs text-teal-900 ring-1 ring-teal-200">{bilgi}</p> : null}
+
+          {/* Kayıt sonrası PIN gösterimi */}
+          {gosterilenPin && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-800">
+                6 Haneli Özel Kodunuz (PIN)
+              </p>
+              <div className="mt-2 flex items-center gap-2">
+                <span className="font-mono text-xl font-bold text-slate-900">{gosterilenPin}</span>
+                <button
+                  onClick={copyPin}
+                  className="rounded-lg bg-white px-2 py-1.5 text-xs text-slate-600 shadow-sm ring-1 ring-slate-200 hover:bg-slate-50"
+                >
+                  Kopyala
+                </button>
+              </div>
+              <p className="mt-2 text-xs text-amber-700">
+                Bu PIN'i kimse ile paylaşmayınız ve kaydediniz. Unutursanız hesap kurtarımı yalnızca yönetici ile mümkündür.
+              </p>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={busy}
             className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {busy ? "…" : mode === "register" ? t("giris_go_reg") : mode === "forgot" ? (t("giris_reset_btn") || "Gönder") : t("giris_go_login")}
+            {btnLabel}
           </button>
         </form>
+
+        {/* Şifremi unuttum linki (login modunda) */}
         {mode === "login" ? (
           <button
             type="button"
-            onClick={() => { setMode("forgot"); setHata(null); setBilgi(null); }}
+            onClick={() => { setMode("forgot"); setStep(null); setHata(null); setBilgi(null); }}
             className="mt-2 w-full text-center text-xs text-teal-700 hover:underline"
           >
-            {t("giris_forgot_link") || "Şifremi unuttum"}
+            {t("giris_forgot_link") || "Şifremi Unuttum"}
           </button>
         ) : null}
-        {mode === "forgot" ? (
+
+        {/* Şifre sıfırlama bilgilendirme (PIN hatırlanmadıysa) */}
+        {mode === "forgot" && step === null && (
+          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3">
+            <p className="text-xs text-rose-800">
+              6 haneli özel kodunuzu (PIN) hatırlamıyorsanız yönetici ile iletişime geçin:
+            </p>
+            <p className="mt-1 text-xs text-rose-600">WhatsApp: +90 552 267 81 92</p>
+            <p className="mt-0.5 text-xs text-rose-600">E-posta: tanergulbass@gmail.com</p>
+          </div>
+        )}
+
+        {mode === "forgot" && step === null ? (
           <button
             type="button"
             onClick={() => { setMode("login"); setHata(null); setBilgi(null); }}
             className="mt-2 w-full text-center text-xs text-teal-700 hover:underline"
           >
-            {t("giris_back_login") || "Girişe dön"}
+            {t("giris_back_login") || "Girişe Dön"}
           </button>
         ) : null}
 
-        <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">{t("trial_title") || "Ücretsiz deneme"}</p>
-          <p className="mt-1 text-sm text-slate-600">{t("trial_sub") || "7 gün tüm Pro özelliklerini deneyin"}</p>
-          <div className="mt-3 flex items-center justify-center gap-1">
-            <span className="text-3xl font-extrabold text-teal-700">7</span>
-            <span className="text-sm font-medium text-slate-500">{t("trial_days") || "gün kaldı"}</span>
-          </div>
-          <button
-            onClick={() => {
-              const isTr = locale === "tr";
-              const isNg = locale === "en-NG";
-              if (isTr) window.location.href = POLAR_CHECKOUT_URL_TR;
-              else if (isNg) window.location.href = POLAR_CHECKOUT_URL_NG;
-              else window.location.href = POLAR_CHECKOUT_URL;
-            }}
-            className="mt-3 w-full rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-teal-700"
-          >
-            {t("go_pro") || "Pro'ya geç"}
-          </button>
-        </div>
+        {/* Google ile giriş YOK - sadece e-posta + şifre */}
       </div>
     </div>
   );

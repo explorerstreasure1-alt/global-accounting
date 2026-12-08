@@ -15,11 +15,25 @@
 import { auth } from "./auth/better-auth";
 import { cookies } from "next/headers";
 import type { Session, User } from "./auth/better-auth";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 
 /** Eski JWT kullanıcı tipi (geriye uyumluluk). */
 export type JwtUser = {
   userId: string;
   email: string;
+  role: string;
+};
+
+/** Kullanıcı kimlik/kurtarma bilgileri (yeni şema). */
+export type UserProfile = {
+  id: string;
+  email: string;
+  anneAdi: string;
+  gizliNesne: string;
+  telefon: string;
+  pinKodu: string;
   role: string;
 };
 
@@ -55,21 +69,92 @@ async function headers(): Promise<Record<string, string>> {
   return { cookie: cookieHeader };
 }
 
-/** Geriye uyumluluk: eski findUserByEmail imzası. */
-export async function findUserByEmail(email: string): Promise<{
-  id: string;
-  email: string;
-  passwordHash: string;
-  role: string;
-} | null> {
-  const user = await getCurrentUser();
-  if (!user || user.email !== email.toLowerCase()) return null;
-  return {
-    id: user.id,
-    email: user.email,
-    passwordHash: "",
-    role: (user as any).role ?? "user",
-  };
+/** E-posta ile kullanıcıyı bul (veritabanından, full profile dahil). */
+export async function findUserByEmail(email: string): Promise<UserProfile | null> {
+  if (!db) return null;
+  const row = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      anneAdi: users.anneAdi,
+      gizliNesne: users.gizliNesne,
+      telefon: users.telefon,
+      pinKodu: users.pinKodu,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.email, email.toLowerCase()))
+    .limit(1);
+  if (!row.length) return null;
+  return row[0];
+}
+
+/** ID ile kullanıcıyı bul (veritabanından, full profile dahil). */
+export async function findUserById(userId: string): Promise<UserProfile | null> {
+  if (!db) return null;
+  const row = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      anneAdi: users.anneAdi,
+      gizliNesne: users.gizliNesne,
+      telefon: users.telefon,
+      pinKodu: users.pinKodu,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!row.length) return null;
+  return row[0];
+}
+
+/** 6 haneli PIN ile kullanıcıyı bul (yönetici paneli / kurtarma için). */
+export async function findUserByPin(pinKodu: string): Promise<UserProfile | null> {
+  if (!db) return null;
+  const row = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      anneAdi: users.anneAdi,
+      gizliNesne: users.gizliNesne,
+      telefon: users.telefon,
+      pinKodu: users.pinKodu,
+      role: users.role,
+    })
+    .from(users)
+    .where(eq(users.pinKodu, pinKodu.toUpperCase()))
+    .limit(1);
+  if (!row.length) return null;
+  return row[0];
+}
+
+/** Tüm kullanıcıları listele (yönetici paneli). */
+export async function listAllUsers(): Promise<UserProfile[]> {
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: users.id,
+      email: users.email,
+      anneAdi: users.anneAdi,
+      gizliNesne: users.gizliNesne,
+      telefon: users.telefon,
+      pinKodu: users.pinKodu,
+      role: users.role,
+    })
+    .from(users)
+    .orderBy(users.createdAt);
+  return rows;
+}
+
+/** Kullanıcının PIN kodunu güncelle / ata (yönetici paneli). */
+export async function updateUserPin(userId: string, pinKodu: string): Promise<boolean> {
+  if (!db) return false;
+  const result = await db
+    .update(users)
+    .set({ pinKodu: pinKodu.toUpperCase(), updatedAt: new Date() })
+    .where(eq(users.id, userId));
+  return (result.rowCount ?? 0) > 0;
 }
 
 /** Geriye uyumluluk: eski createUser imzası. */

@@ -72,7 +72,12 @@ export const users = pgTable(
     role: userRoleEnum("role").notNull().default("user"),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: varchar("image", { length: 500 }),
-    // Güvenlik / kurtarma bilgileri
+    // Güvenlik / kurtarma bilgileri (e-posta doğrulamasız 6 haneli PIN akışı)
+    anneAdi: varchar("anne_adi", { length: 255 }).notNull().default(""), // kayıt anında BÜYÜK HARF normalize edilir
+    gizliNesne: varchar("gizli_nesne", { length: 100 }).notNull().default(""), // Anahtar, Saat, Gözlük, Yüzük, Cüzdan, Pusula vb.
+    telefon: varchar("telefon", { length: 50 }).notNull().default(""), // tam telefon numarası
+    pinKodu: varchar("pin_kodu", { length: 6 }).notNull().default("").unique(), // benzersiz 6 haneli özel kod (BÜYÜK HARF)
+    // Eski alanlar geri uyumluluk için korunur (yeni kayıtlarda doldurulmaz)
     secretObject: varchar("secret_object", { length: 100 }),
     phoneLast4: varchar("phone_last4", { length: 4 }),
     secretAnswer: varchar("secret_answer", { length: 100 }),
@@ -85,6 +90,7 @@ export const users = pgTable(
   },
   (t) => ({
     emailIdx: index("users_email_idx").on(t.email),
+    pinKoduIdx: index("users_pin_kodu_idx").on(t.pinKodu),
   }),
 );
 

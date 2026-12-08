@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect } from 'react';
-import { createClient, supabaseConfigured } from '@/lib/supabase/client';
+import { useEffect } from "react";
 import { GlobalBar } from "@/components/GlobalBar";
 import { Pricing } from "@/components/Pricing";
 import { AnimatedLedgerBg } from "@/components/AnimatedLedgerBg";
@@ -17,24 +16,6 @@ export default function HomePage() {
   const isTr = locale === "tr";
   const pricingBtnLabel = isTr ? "Fiyatlandırma ₺150/ay" : t("land_pricing_btn");
 
-  useEffect(() => {
-    async function logVisit() {
-      if (!supabaseConfigured()) return;
-      try {
-        const supabase = createClient();
-        await supabase.from("visitor_logs").insert([
-          {
-            page_path: window.location.pathname,
-            user_agent: navigator.userAgent,
-          },
-        ]);
-      } catch {
-        /* takip hatası sayfayı bozmasın */
-      }
-    }
-
-    void logVisit();
-  }, []);
   const ozellikler = [
     { icon: IKONLAR[0], baslik: t("land_f1t"), aciklama: t("land_f1d") },
     { icon: IKONLAR[1], baslik: t("land_f2t"), aciklama: t("land_f2d") },

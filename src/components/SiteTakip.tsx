@@ -2,7 +2,6 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { createClient, supabaseConfigured } from "@/lib/supabase/client";
 
 /**
  * Site ziyaret takibi: her sayfa görüntülemesi bir olaydır.
@@ -15,8 +14,6 @@ import { createClient, supabaseConfigured } from "@/lib/supabase/client";
  * doğrulayıp e-postayı olaya ekler → panelde "kim hangi sayfayı açtı"
  * görünür. Anonim ziyaretçide e-posta boş kalır, IP/cihaz yine kaydedilir.
  */
-let supa: ReturnType<typeof createClient> | null = null;
-
 const TEKRAR_MS = 3000;
 const DEPO_ANAHTARI = "takip-son-gonderim";
 const OTURUM_ANAHTARI = "takip-son-oturum";
@@ -92,13 +89,10 @@ export function SiteTakip() {
       }
 
       void (async () => {
+        // Supabase kaldırıldı; token her zaman boş (anonim ziyaret)
         let token = "";
         try {
-          if (supabaseConfigured()) {
-            supa = supa ?? createClient();
-            const { data } = await supa.auth.getSession();
-            token = data.session?.access_token || "";
-          }
+          /* anonim olarak devam */
         } catch {
           /* anonim olarak devam */
         }

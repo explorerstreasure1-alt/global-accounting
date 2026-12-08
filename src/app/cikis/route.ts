@@ -1,16 +1,25 @@
 import { NextResponse } from "next/server";
 
 /**
- * Kendi JWT çerezimizi silip giriş sayfasına yönlendiriyoruz.
- * Supabase auth artık kullanılmıyor.
+ * Çıkış — Better Auth oturum çerezini temizleyip giriş sayfasına yönlendirir.
+ * Better Auth varsayılan oturum çerezi: better-auth.session
  */
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const response = NextResponse.redirect(new URL("/giris", "http://localhost:3001"));
-  response.headers.set(
+export async function GET(req: Request) {
+  const redirect = NextResponse.redirect(new URL("/giris", req.url));
+  redirect.headers.set(
+    "Set-Cookie",
+    `better-auth.session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
+  );
+  // Eski tl_session çerezini de temizle (geriye uyumluluk)
+  redirect.headers.append(
     "Set-Cookie",
     `tl_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`
   );
-  return response;
+  return redirect;
+}
+
+export async function POST(req: Request) {
+  return GET(req);
 }

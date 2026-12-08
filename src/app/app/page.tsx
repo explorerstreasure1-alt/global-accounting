@@ -3,7 +3,6 @@ import { LedgerApp } from "@/components/LedgerApp";
 import { KilitEkrani } from "@/components/KilitEkrani";
 import { getInitData } from "@/lib/data";
 import { getAuthContext } from "@/lib/tenant";
-import { createClient } from "@/lib/supabase/server";
 import { tenantDb } from "@/lib/data-tenant";
 import { blobAyarOku } from "@/lib/blob-ayar";
 
@@ -27,8 +26,7 @@ export default async function AppPage() {
     return <KilitEkrani trialLeft={ctx.trialLeft} email={ctx.user.email} businessName={ctx.business.name} country={ctx.business.locale} />;
   }
 
-  const supa = await createClient();
-  const db = tenantDb(supa, ctx.business.id, ctx.business.name);
+  const db = tenantDb(null, ctx.business.id, ctx.business.name);
   const initial = await db.getInitData();
   // Hesap mührü: bu Google hesabının Vercel'deki kayıtlı ayarı varsa ilk açılışa işle.
   const muhur = await blobAyarOku(ctx.business.id);

@@ -5,7 +5,7 @@
  */
 import { getAuthUser, type JwtUser } from "./auth";
 
-export type Kimlik = { email: string; kaynak: "google" | "parola"; yeni: boolean };
+export type Kimlik = { email: string; kaynak: "parola"; yeni: boolean };
 
 /** JWT çerezinden kimlik çözer. Eski tokenSahibi arayüzü ile uyumlu. */
 export async function tokenSahibi(token?: string | null): Promise<Kimlik | null> {
