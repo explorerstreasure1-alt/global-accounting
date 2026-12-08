@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { gizliNesneGecerliMi, GIZLI_NESEN_SECENEKLER } from "@/lib/types";
 
 /** 6 haneli benzersiz özel kod (PIN) üretir. Tüm kullanıcılarda farklı olmalı. */
 function generatePin(): string {
@@ -61,9 +62,10 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
-    if (!gizliNesne || String(gizliNesne).trim().length < 1) {
+    const gizliNesneSecim = String(gizliNesne ?? "").trim();
+    if (!gizliNesneGecerliMi(gizliNesneSecim)) {
       return NextResponse.json(
-        { error: "gizli_nesne_required" },
+        { error: "gizli_nesne_secim_gecersiz", secenekler: GIZLI_NESEN_SECENEKLER },
         { status: 400 },
       );
     }

@@ -26,6 +26,31 @@ export const KATEGORI_ESKI: Record<string, string> = {
 export type Kategori = (typeof KATEGORILER)[number];
 export type OdemeTipi = "Nakit" | "Kart" | "Havale";
 
+/** Kayıt sırasında kullanıcının seçeceği gizli nesne simgeleri (en az 15). */
+export const GIZLI_NESEN_SECENEKLER = [
+  { emoji: "🦆", label: "Kaz", deger: "kaz" },
+  { emoji: "🏺", label: "Vazo", deger: "vazo" },
+  { emoji: "⌚", label: "Saat", deger: "saat" },
+  { emoji: "🔑", label: "Anahtar", deger: "anahtar" },
+  { emoji: "💍", label: "Yüzük", deger: "yuzuk" },
+  { emoji: "👓", label: "Gözlük", deger: "gozluk" },
+  { emoji: "👛", label: "Cüzdan", deger: "cuzdan" },
+  { emoji: "🧭", label: "Pusula", deger: "pusula" },
+  { emoji: "🕯️", label: "Mum", deger: "mum" },
+  { emoji: "🎁", label: "Hediye", deger: "hediye" },
+  { emoji: "📚", label: "Kitap", deger: "kitap" },
+  { emoji: "⏰", label: "Alarm", deger: "alarm" },
+  { emoji: "🎧", label: "Kulaklık", deger: "kulaklik" },
+  { emoji: "💎", label: "Elmas", deger: "elmas" },
+  { emoji: "⚓", label: "Çapa", deger: "capa" },
+] as const;
+
+export type GizliNesne = (typeof GIZLI_NESEN_SECENEKLER)[number]["deger"];
+
+export function gizliNesneGecerliMi(deger: string): deger is GizliNesne {
+  return GIZLI_NESEN_SECENEKLER.some((s) => s.deger === deger);
+}
+
 export type Kayit = {
   id: string;
   tarih: string;
