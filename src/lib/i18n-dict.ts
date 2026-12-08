@@ -44,6 +44,10 @@ const tr: Record<string, string> = {
   giris_forgot_t: "Şifremi unuttum", giris_forgot_sub: "E-postanıza sıfırlama bağlantısı gönderilecek.", giris_reset_btn: "Gönder", giris_forgot_link: "Şifremi unuttum", giris_back_login: "Girişe dön", giris_reset_sent: "Şifre sıfırlama bağlantısı e-postana gönderildi.", giris_reset_t: "Yeni şifre belirle", giris_reset_sub: "En az 6 karakterli yeni şifrenizi girin.", giris_pass2: "Şifre (tekrar)", giris_pass_mismatch: "Şifreler uyuşmuyor.", giris_pass_changed: "Şifreniz güncellendi. Giriş yapabilirsiniz.", giris_pass_change_btn: "Şifreyi güncelle",
   notfound_title: "Sayfa bulunamadı", notfound_sub: "Aradığınız sayfa mevcut değil veya taşınmış.", notfound_home: "Ana sayfaya dön", error_title: "Bir hata oluştu", error_sub: "Beklenmedik bir sorun oluştu. Tekrar deneyin.", error_retry: "Tekrar dene",
   print_setup: "Yazdırma Ayarları", printer: "Yazıcı", default_printer: "Sistem varsayılanı", copies: "Kopya Sayısı", orientation: "Sayfa Yönü", portrait: "Dikey", landscape: "Manzara", scale: "Ölçek", fit_page: "Sayfaya sığdır", actual_size: "Gerçek boyut", margins: "Kenar Boşlukları", default: "Varsayılan", none: "Yok", minimum: "Minimum",
+  giris_anne_adi: "Anne Adı (büyük harf olarak kaydedilir)",
+  giris_telefon: "Telefon Numarası",
+  giris_pass_new: "Yeni Şifre (min 6)",
+  giris_pass_confirm: "Şifre Tekrarı",
 };
 
 const en: Record<string, string> = {
@@ -89,6 +93,10 @@ const en: Record<string, string> = {
   giris_forgot_t: "Forgot password", giris_forgot_sub: "A reset link will be sent to your email.", giris_reset_btn: "Send", giris_forgot_link: "Forgot password", giris_back_login: "Back to login", giris_reset_sent: "Password reset link sent to your email.", giris_reset_t: "Set new password", giris_reset_sub: "Enter a new password of at least 6 characters.", giris_pass2: "Password (again)", giris_pass_mismatch: "Passwords do not match.", giris_pass_changed: "Password updated. You can sign in.", giris_pass_change_btn: "Update password",
   notfound_title: "Page not found", notfound_sub: "The page you're looking for doesn't exist or has moved.", notfound_home: "Go home", error_title: "Something went wrong", error_sub: "An unexpected error occurred. Please try again.", error_retry: "Try again",
   print_setup: "Print Setup", printer: "Printer", default_printer: "System default", copies: "Copies", orientation: "Page Orientation", portrait: "Portrait", landscape: "Landscape", scale: "Scale", fit_page: "Fit to page", actual_size: "Actual size", margins: "Margins", default: "Default", none: "None", minimum: "Minimum",
+  giris_anne_adi: "Mother's Name (saved uppercase as entered)",
+  giris_telefon: "Phone Number",
+  giris_pass_new: "New Password (min 6)",
+  giris_pass_confirm: "Repeat Password",
 };
 
 const de: Record<string, string> = {

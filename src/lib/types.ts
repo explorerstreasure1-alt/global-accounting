@@ -30,21 +30,21 @@ export type OdemeTipi = "Nakit" | "Kart" | "Havale";
  * `icon` alanı lucide-react SVG bileşen adıdır (frontend'de ui-icon ile render edilir).
  * İsimler ui-icon.tsx'deki MAP anahtarlarıyla birebir aynı olmalıdır. */
 export const GIZLI_NESEN_SECENEKLER = [
-  { icon: "fileText", label: "Belge", deger: "belge" },
-  { icon: "briefcase", label: "Aktasha", deger: "aktasha" },
-  { icon: "banknote", label: "Para", deger: "para" },
-  { icon: "gizliClock", label: "Saat", deger: "saat" },
-  { icon: "shieldCheck", label: "Kalkan", deger: "kalkan" },
-  { icon: "gizliLock", label: "Kilit", deger: "kilit" },
-  { icon: "mapPin", label: "Konum", deger: "konum" },
-  { icon: "gizliCalendar", label: "Takvim", deger: "takvim" },
-  { icon: "barChart3", label: "Grafik", deger: "grafik" },
-  { icon: "gizliCreditCard", label: "Kart", deger: "kart" },
-  { icon: "building2", label: "Ofis", deger: "ofis" },
-  { icon: "lockKeyhole", label: "Anahtar", deger: "anahtar" },
-  { icon: "target", label: "Hedef", deger: "hedef" },
-  { icon: "inbox", label: "Kutular", deger: "kutular" },
-  { icon: "folder", label: "Klasör", deger: "klasor" },
+  { icon: "fileText", labelKey: "gizli_document", deger: "document" },
+  { icon: "briefcase", labelKey: "gizli_briefcase", deger: "briefcase" },
+  { icon: "banknote", labelKey: "gizli_money", deger: "money" },
+  { icon: "gizliClock", labelKey: "gizli_clock", deger: "clock" },
+  { icon: "shieldCheck", labelKey: "gizli_shield", deger: "shield" },
+  { icon: "gizliLock", labelKey: "gizli_lock", deger: "lock" },
+  { icon: "mapPin", labelKey: "gizli_location", deger: "location" },
+  { icon: "gizliCalendar", labelKey: "gizli_calendar", deger: "calendar" },
+  { icon: "barChart3", labelKey: "gizli_chart", deger: "chart" },
+  { icon: "gizliCreditCard", labelKey: "gizli_card", deger: "card" },
+  { icon: "building2", labelKey: "gizli_office", deger: "office" },
+  { icon: "lockKeyhole", labelKey: "gizli_key", deger: "key" },
+  { icon: "target", labelKey: "gizli_target", deger: "target" },
+  { icon: "inbox", labelKey: "gizli_inbox", deger: "inbox" },
+  { icon: "folder", labelKey: "gizli_folder", deger: "folder" },
 ] as const;
 
 export type GizliNesne = (typeof GIZLI_NESEN_SECENEKLER)[number]["deger"];

@@ -250,7 +250,7 @@ export default function GirisPage() {
                 required
                 value={anneAdi}
                 onChange={(e) => setAnneAdi(e.target.value)}
-                placeholder="Anne Adı (büyük harf olarak kaydedilir)"
+                placeholder={t("giris_anne_adi") || "Anne Adı (büyük harf olarak kaydedilir)"}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
               <div className="grid grid-cols-5 gap-2 mb-3">
@@ -266,13 +266,13 @@ export default function GirisPage() {
                     }`}
                   >
                     <I name={s.icon as any} size={18} />
-                    <span className="text-[10px] leading-none">{s.label}</span>
+                    <span className="text-[10px] leading-none">{t(s.labelKey)}</span>
                   </button>
                 ))}
               </div>
               {gizliNesne ? (
                 <p className="text-xs text-slate-600 text-center">
-                  Seçilen: {GIZLI_NESEN_SECENEKLER.find((x) => x.deger === gizliNesne)?.label}
+                  Seçilen: {t(GIZLI_NESEN_SECENEKLER.find((x) => x.deger === gizliNesne)?.labelKey ?? "")}
                 </p>
               ) : null}
               <input
@@ -280,7 +280,7 @@ export default function GirisPage() {
                 required
                 value={telefon}
                 onChange={(e) => setTelefon(e.target.value)}
-                placeholder="Telefon Numarası"
+                placeholder={t("giris_telefon") || "Telefon Numarası"}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
               <input
@@ -289,7 +289,7 @@ export default function GirisPage() {
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Yeni Şifre (min 6)"
+                placeholder={t("giris_pass_new") || "Yeni Şifre (min 6)"}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
               <input
@@ -297,7 +297,7 @@ export default function GirisPage() {
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Şifre Tekrarı"
+                placeholder={t("giris_pass_confirm") || "Şifre Tekrarı"}
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
             </>
@@ -377,13 +377,13 @@ export default function GirisPage() {
                     }`}
                   >
                     <I name={s.icon as any} size={18} />
-                    <span className="text-[10px] leading-none">{s.label}</span>
+                    <span className="text-[10px] leading-none">{t(s.labelKey)}</span>
                   </button>
                 ))}
               </div>
               {resetNesne ? (
                 <p className="text-xs text-slate-600 text-center">
-                  Seçilen: {GIZLI_NESEN_SECENEKLER.find((x) => x.deger === resetNesne)?.label}
+                  Seçilen: {t(GIZLI_NESEN_SECENEKLER.find((x) => x.deger === resetNesne)?.labelKey ?? "")}
                 </p>
               ) : null}
               <div className="flex justify-between mt-1 gap-2">
