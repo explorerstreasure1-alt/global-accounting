@@ -1,12 +1,35 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
+
+function generatePin(): string {
+  return Math.floor(1000 + Math.random() * 9000).toString();
+}
+
+async function generateUniquePin(): Promise<string> {
+  let pin = generatePin();
+  let attempts = 0;
+  while (attempts < 10) {
+    const existing = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.recoveryPin, pin))
+      .limit(1);
+    if (!existing.length) return pin;
+    pin = generatePin();
+    attempts += 1;
+  }
+  return pin;
+}
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, password, username } = body;
+    const { email, password, username, secretObject, phoneLast4, secretAnswer } = body;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -17,8 +40,15 @@ export async function POST(req: NextRequest) {
     if (typeof password !== "string" || password.length < 6) {
       return NextResponse.json({ error: "password_too_short" }, { status: 400 });
     }
+    if (!secretObject || !phoneLast4 || !secretAnswer) {
+      return NextResponse.json(
+        { error: "security_info_required" },
+        { status: 400 },
+      );
+    }
 
-    const response = await auth.api.signUpEmail({
+    // Better Auth ile kullanıcı oluştur
+    const signUpResponse = await auth.api.signUpEmail({
       body: {
         email,
         password,
@@ -27,24 +57,33 @@ export async function POST(req: NextRequest) {
       headers: Object.fromEntries(req.headers.entries()),
     } as any);
 
-    const data = (await response.json()) as any;
-
-    if (!data || !data.session) {
-      const msg = data?.error?.message || "register_failed";
-      if (String(msg).includes("already exists") ||
-          String(msg).includes("zaten var")) {
-        return NextResponse.json(
-          { error: "email_already_exists" },
-          { status: 409 },
-        );
-      }
-      return NextResponse.json({ error: msg }, { status: 400 });
+    const signUpData = (await signUpResponse.json()) as any;
+    if (!signUpData || !signUpData.user) {
+      return NextResponse.json({ error: "register_failed" }, { status: 400 });
     }
+
+    const userId = signUpData.user.id;
+    const recoveryPin = await generateUniquePin();
+
+    // Güvenlik bilgilerini veritabanına kaydet
+    await db
+      .update(users)
+      .set({
+        secretObject: String(secretObject).trim().slice(0, 100),
+        phoneLast4: String(phoneLast4).trim().slice(0, 4),
+        secretAnswer: String(secretAnswer).trim().slice(0, 100),
+        recoveryPin,
+        updatedAt: new Date(),
+      })
+      .where(eq(users.id, userId));
 
     return NextResponse.json({
       ok: true,
-      user: data.session.user,
-      session: data.session,
+      user: signUpData.user,
+      session: signUpData.session,
+      recoveryPin,
+      warning:
+        "BU PIN'I KOPYALAYIN, KİMSEYLE PAYLAŞMAYIN. Pinizi kaydetmezseniz veya unutursanız hesabınız kurtarılamaz ve yönetici ile iletişime geçmeniz gerekecek.",
     });
   } catch (e: any) {
     console.error("[auth register]", e?.message || e);

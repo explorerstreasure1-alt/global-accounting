@@ -72,6 +72,11 @@ export const users = pgTable(
     role: userRoleEnum("role").notNull().default("user"),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: varchar("image", { length: 500 }),
+    // Güvenlik / kurtarma bilgileri
+    secretObject: varchar("secret_object", { length: 100 }),
+    phoneLast4: varchar("phone_last4", { length: 4 }),
+    secretAnswer: varchar("secret_answer", { length: 100 }),
+    recoveryPin: varchar("recovery_pin", { length: 4 }),
     createdAt: timestamp("created_at", { mode: "date" }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { mode: "date" }).notNull().defaultNow(),
   },
