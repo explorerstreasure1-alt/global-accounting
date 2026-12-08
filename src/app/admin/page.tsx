@@ -1723,15 +1723,13 @@ export default function AdminPanel() {
     anneAdi: string;
     gizliNesne: string;
     telefon: string;
-    pinKodu: string;
+    pinStatus: string;
+    pinCreatedAt: string | null;
+    pinResetCount: number;
     role: string;
   }>>([]);
   const [kullaniciYukleniyor, setKullaniciYukleniyor] = useState(false);
   const [kullaniciPinAra, setKullaniciPinAra] = useState("");
-  const [pinGuncellemeMod, setPinGuncellemeMod] = useState(false);
-  const [pinHedefId, setPinHedefId] = useState<string | null>(null);
-  const [yeniPin, setYeniPin] = useState("");
-  const [pinSonuc, setPinSonuc] = useState<string | null>(null);
 
   // Hesap kurtarma talepleri
   const [kurtarmaTalepleri, setKurtarmaTalepleri] = useState<Array<{
@@ -1786,10 +1784,12 @@ export default function AdminPanel() {
       setVeriHata("");
       setSonBasarili(new Date());
 
-      // Yönetici: kullanıcı / PIN listesini yükle
+      // Yönetici: kullanıcı / PIN listesini yükle (e-posta aramasıyla)
       try {
         setKullaniciYukleniyor(true);
-        const ur = await fetch("/api/admin/users", { cache: "no-store" });
+        const url = new URL("/api/admin/users", window.location.origin);
+        if (kullaniciPinAra.trim()) url.searchParams.set("email", kullaniciPinAra.trim());
+        const ur = await fetch(url.toString(), { cache: "no-store" });
         if (ur.ok) {
           const uj = (await ur.json()) as {
             ok?: boolean;
@@ -1799,7 +1799,9 @@ export default function AdminPanel() {
               anneAdi: string;
               gizliNesne: string;
               telefon: string;
-              pinKodu: string;
+              pinStatus: string;
+              pinCreatedAt: string | null;
+              pinResetCount: number;
               role: string;
             }>;
           };
@@ -2245,7 +2247,7 @@ export default function AdminPanel() {
                               const q = kullaniciPinAra.trim().toLowerCase();
                               if (!q) return true;
                               return (
-                                `${u.email} ${u.anneAdi} ${u.gizliNesne} ${u.telefon} ${u.pinKodu}`
+                                `${u.email} ${u.anneAdi} ${u.gizliNesne} ${u.telefon} ${u.pinStatus}`
                                   .toLowerCase()
                                   .includes(q)
                               );
@@ -2258,22 +2260,52 @@ export default function AdminPanel() {
                                 <td className="px-4 py-1.5 text-xs text-slate-700">{u.anneAdi}</td>
                                 <td className="px-4 py-1.5 text-xs text-slate-700">{u.gizliNesne}</td>
                                 <td className="px-4 py-1.5 text-xs text-slate-700">{u.telefon}</td>
-                                <td className="px-4 py-1.5 text-xs font-mono font-bold text-teal-800">
-                                  {u.pinKodu}
+                                <td className="px-4 py-1.5 text-xs font-mono font-bold">
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                                      u.pinStatus === "active"
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : u.pinStatus === "expired"
+                                          ? "bg-amber-50 text-amber-700"
+                                          : u.pinStatus === "revoked"
+                                            ? "bg-rose-50 text-rose-700"
+                                            : "bg-slate-50 text-slate-600"
+                                    }`}
+                                  >
+                                    {u.pinStatus}
+                                  </span>
                                 </td>
+                                <td className="px-4 py-1.5 text-xs text-slate-600">
+                                  {u.pinCreatedAt ? new Date(u.pinCreatedAt).toLocaleDateString("tr-TR") : "—"}
+                                </td>
+                                <td className="px-4 py-1.5 text-xs text-slate-600">{u.pinResetCount}</td>
                                 <td className="px-4 py-1.5 text-xs text-slate-700 capitalize">{u.role}</td>
                                 <td className="px-4 py-1.5">
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      setPinHedefId(u.id);
-                                      setYeniPin(u.pinKodu);
-                                      setPinGuncellemeMod(true);
-                                      setPinSonuc(null);
+                                    onClick={async () => {
+                                      const r = await fetch(`/api/admin/users/${u.id}/reset-pin`, {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                          adminId: "admin",
+                                          adminEmail: "yönetici",
+                                          reason: "Yönetici tarafından PIN sıfırlama talebi",
+                                        }),
+                                      });
+                                      const j = await r.json();
+                                      if (!r.ok || !j.ok) {
+                                        alert(j.error || "PIN sıfırlanamadı");
+                                        return;
+                                      }
+                                      alert(
+                                        `Yeni PIN oluşturuldu: ${j.pinKodu}\nBu PIN'i kullanıcıya güvenli bir şekilde iletin. Bu mesajı kapattıktan sonra PIN tekrar görüntülenemez.`
+                                      );
+                                      void yukle();
                                     }}
-                                    className="rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-700 hover:bg-slate-50"
+                                    className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-bold text-white hover:bg-emerald-700"
                                   >
-                                    PIN Düzenle
+                                    PIN Sıfırla
                                   </button>
                                 </td>
                               </tr>
@@ -2521,84 +2553,6 @@ export default function AdminPanel() {
         )}
       </div>
 
-            {pinGuncellemeMod && pinHedefId ? (
-              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-                <div className="rounded-2xl bg-white p-6 shadow-2xl w-full max-w-md">
-                  <h2 className="text-lg font-bold text-slate-900 mb-1">6 Haneli PIN Ata</h2>
-                  <p className="text-xs text-slate-600 mb-4">
-                    Hedef:{ " " }
-                    {kullanicilar.find((u) => u.id === pinHedefId)?.email}
-                  </p>
-                  <input
-                    type="text"
-                    value={yeniPin}
-                    onChange={(e) => setYeniPin(e.target.value)}
-                    maxLength={6}
-                    placeholder="6 haneli PIN (BÜYÜK HARF)"
-                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-center uppercase focus:border-teal-600"
-                  />
-                  {pinSonuc ? (
-                    <p className={`mt-2 text-xs ${pinSonuc.includes("başarılı") ? "text-teal-700" : "text-rose-700"}`}>
-                      {pinSonuc}
-                    </p>
-                  ) : null}
-                  <div className="mt-4 flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPinGuncellemeMod(false);
-                        setPinHedefId(null);
-                        setYeniPin("");
-                        setPinSonuc(null);
-                      }}
-                      className="rounded-lg px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
-                    >
-                      İptal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!yeniPin || yeniPin.trim().length !== 6) {
-                          setPinSonuc("PIN 6 haneli olmalıdır");
-                          return;
-                        }
-                        try {
-                          const r = await fetch("/api/admin/users", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ targetUserId: pinHedefId, pinKodu: yeniPin.trim() }),
-                          });
-                          const j = await r.json();
-                          if (!r.ok || !j.ok) {
-                            setPinSonuc(j.error || "PIN güncellenemedi");
-                            return;
-                          }
-                          setPinSonuc("PIN başarıyla güncellendi");
-                          setKullanicilar((prev) =>
-                            prev.map((u) =>
-                              u.id === pinHedefId
-                                ? { ...u, pinKodu: yeniPin.trim().toUpperCase() }
-                                : u
-                            )
-                          );
-                          setTimeout(() => {
-                            setPinGuncellemeMod(false);
-                            setPinHedefId(null);
-                            setYeniPin("");
-                            setPinSonuc(null);
-                          }, 1500);
-                        } catch {
-                          setPinSonuc("Sunucu hatası");
-                        }
-                      }}
-                      className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700"
-                    >
-                      PIN&apos;i Ata
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
     </div>
   );
 }
