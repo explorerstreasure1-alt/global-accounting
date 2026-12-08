@@ -26,23 +26,25 @@ export const KATEGORI_ESKI: Record<string, string> = {
 export type Kategori = (typeof KATEGORILER)[number];
 export type OdemeTipi = "Nakit" | "Kart" | "Havale";
 
-/** Kayıt sırasında kullanıcının seçeceği gizli nesne simgeleri (kurumsal, en az 15). */
+/** Kayıt sırasında kullanıcının seçeceği gizli nesne ikonları (kurumsal, en az 15).
+ * `icon` alanı lucide-react SVG bileşen adıdır (frontend'de ui-icon ile render edilir).
+ * İsimler ui-icon.tsx'deki MAP anahtarlarıyla birebir aynı olmalıdır. */
 export const GIZLI_NESEN_SECENEKLER = [
-  { emoji: "📁", label: "Dosya", deger: "dosya" },
-  { emoji: "📄", label: "Belge", deger: "belge" },
-  { emoji: "💼", label: "Aktasha", deger: "aktasha" },
-  { emoji: "🏦", label: "Banka", deger: "banka" },
-  { emoji: "🏢", label: "Ofis", deger: "ofis" },
-  { emoji: "📊", label: "Rapor", deger: "rapor" },
-  { emoji: "📈", label: "Grafik", deger: "grafik" },
-  { emoji: "🔒", label: "Kilit", deger: "kilit" },
-  { emoji: "🛡️", label: "Kalkan", deger: "kalkan" },
-  { emoji: "📌", label: "İşaretçi", deger: "isaretci" },
-  { emoji: "📎", label: "Bağlantı", deger: "baglantı" },
-  { emoji: "✍️", label: "İmza", deger: "imza" },
-  { emoji: "🖋️", label: "Kalem", deger: "kalem" },
-  { emoji: "📅", label: "Takvim", deger: "takvim" },
-  { emoji: "💰", label: "Para", deger: "para" },
+  { icon: "fileText", label: "Belge", deger: "belge" },
+  { icon: "briefcase", label: "Aktasha", deger: "aktasha" },
+  { icon: "banknote", label: "Para", deger: "para" },
+  { icon: "gizliClock", label: "Saat", deger: "saat" },
+  { icon: "shieldCheck", label: "Kalkan", deger: "kalkan" },
+  { icon: "gizliLock", label: "Kilit", deger: "kilit" },
+  { icon: "mapPin", label: "Konum", deger: "konum" },
+  { icon: "gizliCalendar", label: "Takvim", deger: "takvim" },
+  { icon: "barChart3", label: "Grafik", deger: "grafik" },
+  { icon: "gizliCreditCard", label: "Kart", deger: "kart" },
+  { icon: "building2", label: "Ofis", deger: "ofis" },
+  { icon: "lockKeyhole", label: "Anahtar", deger: "anahtar" },
+  { icon: "target", label: "Hedef", deger: "hedef" },
+  { icon: "inbox", label: "Kutular", deger: "kutular" },
+  { icon: "folder", label: "Klasör", deger: "klasor" },
 ] as const;
 
 export type GizliNesne = (typeof GIZLI_NESEN_SECENEKLER)[number]["deger"];

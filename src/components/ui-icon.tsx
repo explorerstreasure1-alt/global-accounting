@@ -2,16 +2,22 @@
 
 import {
   Banknote,
+  Briefcase,
   BookOpen,
   Bot,
+  Building2,
   CalendarDays,
   Clock,
   CreditCard,
   Database,
   Download,
   FileSpreadsheet,
+  FileText,
   Landmark,
   List,
+  Lock,
+  LockKeyhole,
+  MapPin,
   MoonStar,
   Printer,
   ReceiptText,
@@ -46,6 +52,10 @@ import {
   RectangleHorizontal,
   ZoomIn,
   ZoomOut,
+  BarChart3,
+  Folder,
+  Inbox,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 
@@ -99,6 +109,22 @@ const MAP = {
   zoomIn: ZoomIn,
   zoomOut: ZoomOut,
   rotate: RotateCcw,
+  // Gizli nesne ikonları (kurumsal)
+  fileText: FileText,
+  briefcase: Briefcase,
+  banknote: Banknote,
+  gizliClock: Clock,
+  shieldCheck: ShieldCheck,
+  gizliLock: Lock,
+  mapPin: MapPin,
+  gizliCalendar: CalendarDays,
+  barChart3: BarChart3,
+  gizliCreditCard: CreditCard,
+  building2: Building2,
+  lockKeyhole: LockKeyhole,
+  target: Target,
+  inbox: Inbox,
+  folder: Folder,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof MAP;
