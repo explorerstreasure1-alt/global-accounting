@@ -5,6 +5,32 @@ import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
+// Basit bellek içi yanlış deneme sayacı (IP + email bazlı)
+const yanlisSayac = new Map<string, { n: number; t: number }>();
+const MAX_DENEME = 3;
+const PENCERE = 60_000; // 1 dakika
+
+function denemeKontrol(anahtar: string): { ok: boolean; kalan?: number } {
+  const now = Date.now();
+  const v = yanlisSayac.get(anahtar);
+  if (!v || now - v.t > PENCERE) {
+    yanlisSayac.set(anahtar, { n: 1, t: now });
+    return { ok: true };
+  }
+  if (v.n >= MAX_DENEME) {
+    return { ok: false, kalan: Math.ceil((v.t + PENCERE - now) / 1000) };
+  }
+  v.n += 1;
+  return { ok: v.n < MAX_DENEME };
+}
+
+const ILETISIM = {
+  whatsapp: "+905522678192",
+  email: "tanergulbass5@gmail.com",
+  mesaj:
+    "3 kez yanlış girdiğiniz için şifre yenileme kilitlendi. Lütfen yöneticiyle iletişime geçin: WhatsApp +905522678192 veya E-posta tanergulbass5@gmail.com",
+};
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -14,6 +40,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "all_fields_required" },
         { status: 400 },
+      );
+    }
+
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      req.headers.get("x-real-ip") ||
+      "unknown";
+    const anahtar = `${ip}:${email.toLowerCase()}`;
+
+    const kontrol = denemeKontrol(anahtar);
+    if (!kontrol.ok) {
+      return NextResponse.json(
+        {
+          error: "cok_fazla_yanlis",
+          message: ILETISIM.mesaj,
+          whatsapp: ILETISIM.whatsapp,
+          email: ILETISIM.email,
+          kilit_saniye: kontrol.kalan,
+        },
+        { status: 429 },
       );
     }
 
@@ -49,10 +95,19 @@ export async function POST(req: NextRequest) {
 
     if (!(anneAdiMatch && telefonMatch && gizliNesneMatch && pinMatch)) {
       return NextResponse.json(
-        { error: "invalid_verification" },
+        {
+          error: "invalid_verification",
+          message:
+            "Bilgileriniz eşleşmedi. Kalan deneme hakkınız için tekrar deneyiniz. 3 kez yanlışsa yöneticiyle iletişime geçin.",
+          whatsapp: ILETISIM.whatsapp,
+          email: ILETISIM.email,
+        },
         { status: 401 },
       );
     }
+
+    // Başarılıysa sayacı sıfırla
+    yanlisSayac.delete(anahtar);
 
     return NextResponse.json({
       ok: true,
