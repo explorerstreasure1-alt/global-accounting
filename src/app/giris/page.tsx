@@ -3,9 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n";
-
-/** Kayıt sırasında seçilebilecek önceden tanımlanmış güvenlik nesneleri. */
-const GIZLI_NESENELER = ["Anahtar", "Saat", "Gözlük", "Yüzük", "Cüzdan", "Pusula"];
+import { GIZLI_NESEN_SECENEKLER } from "@/lib/types";
+import { I } from "@/components/ui-icon";
 
 export default function GirisPage() {
   const router = useRouter();
@@ -254,17 +253,28 @@ export default function GirisPage() {
                 placeholder="Anne Adı (büyük harf olarak kaydedilir)"
                 className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
               />
-              <select
-                required
-                value={gizliNesne}
-                onChange={(e) => setGizliNesne(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
-              >
-                <option value="">Güvenlik Nesnesi Seçin</option>
-                {GIZLI_NESENELER.map((n) => (
-                  <option key={n} value={n}>{n}</option>
+              <div className="grid grid-cols-5 gap-2 mb-3">
+                {GIZLI_NESEN_SECENEKLER.map((s) => (
+                  <button
+                    key={s.deger}
+                    type="button"
+                    onClick={() => setGizliNesne(s.deger)}
+                    className={`rounded-xl border-2 px-3 py-3 text-sm flex flex-col items-center gap-1 transition-all ${
+                      gizliNesne === s.deger
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50 hover:border-slate-400"
+                    }`}
+                  >
+                    <I name={s.icon as any} size={18} />
+                    <span className="text-[10px] leading-none">{s.label}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
+              {gizliNesne ? (
+                <p className="text-xs text-slate-600 text-center">
+                  Seçilen: {GIZLI_NESEN_SECENEKLER.find((x) => x.deger === gizliNesne)?.label}
+                </p>
+              ) : null}
               <input
                 type="tel"
                 required
@@ -354,17 +364,28 @@ export default function GirisPage() {
           )}
           {mode === "forgot" && step === 2 && (
             <>
-              <select
-                required
-                value={resetNesne}
-                onChange={(e) => setResetNesne(e.target.value)}
-                className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
-              >
-                <option value="">Güvenlik Nesnesi</option>
-                {GIZLI_NESENELER.map((n) => (
-                  <option key={n} value={n}>{n}</option>
+              <div className="grid grid-cols-5 gap-2 mb-3">
+                {GIZLI_NESEN_SECENEKLER.map((s) => (
+                  <button
+                    key={s.deger}
+                    type="button"
+                    onClick={() => setResetNesne(s.deger)}
+                    className={`rounded-xl border-2 px-3 py-3 text-sm flex flex-col items-center gap-1 transition-all ${
+                      resetNesne === s.deger
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50 hover:border-slate-400"
+                    }`}
+                  >
+                    <I name={s.icon as any} size={18} />
+                    <span className="text-[10px] leading-none">{s.label}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
+              {resetNesne ? (
+                <p className="text-xs text-slate-600 text-center">
+                  Seçilen: {GIZLI_NESEN_SECENEKLER.find((x) => x.deger === resetNesne)?.label}
+                </p>
+              ) : null}
               <div className="flex justify-between mt-1 gap-2">
                 <button
                   type="button"
