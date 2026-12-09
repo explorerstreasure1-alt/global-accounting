@@ -43,6 +43,11 @@ export async function proxy(req: NextRequest) {
 
   if (!saasOn()) return NextResponse.next();
 
+  // Authentication endpoints manage their own session validation.
+  if (urlPath.startsWith("/api/auth/")) {
+    return NextResponse.next();
+  }
+
   const user = await getAuthUser();
 
   const isApp = urlPath === "/app" || urlPath.startsWith("/app/");
