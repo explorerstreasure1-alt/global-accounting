@@ -3,7 +3,6 @@ import { auth } from "@/lib/auth/better-auth";
 import { pool } from "@/db";
 import bcrypt from "bcryptjs";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { ensureBetterAuthAccountsSchema } from "@/lib/auth-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +27,6 @@ export async function POST(req: NextRequest) {
 
     // Eski users.password_hash kayıtlarını zarar vermeden Better Auth credential'a köprüle.
     if (pool) {
-      await ensureBetterAuthAccountsSchema(pool);
       const legacyUser = await pool.query(
         `SELECT id, password_hash
          FROM users
