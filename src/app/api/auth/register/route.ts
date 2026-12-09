@@ -40,6 +40,7 @@ async function generateUniquePin(): Promise<string> {
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
+  let stage = "request-validation";
   try {
     let body: { email?: unknown; password?: unknown; anneAdi?: unknown; gizliNesne?: unknown; telefon?: unknown };
     try {
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
     const normalizedTelefon = String(telefon).trim();
 
     // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir)
+    stage = "better-auth-signup";
     const signUpResponse = await auth.api.signUpEmail({
       body: {
         email: String(email).trim().toLowerCase(),
@@ -111,6 +113,7 @@ export async function POST(req: NextRequest) {
     const userId = signUpData.user.id;
 
     // Benzersiz 6 haneli PIN üret
+    stage = "generate-pin";
     const pinKodu = await generateUniquePin();
 
     if (!db) {
@@ -120,6 +123,7 @@ export async function POST(req: NextRequest) {
     // PIN'i hash'le (veritabanında açık metin tutulmaz)
     const pinHash = await bcrypt.hash(pinKodu, 12);
 
+    stage = "update-user-profile";
     await db
       .update(users)
       .set({
@@ -155,8 +159,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       {
         error: "server_error",
+        stage,
         code: e?.code,
         detail: e?.detail,
+        message: e?.message || null,
       },
       { status: 500 },
     );

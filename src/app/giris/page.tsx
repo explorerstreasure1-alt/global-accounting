@@ -84,7 +84,12 @@ export default function GirisPage() {
           }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "kayıt hatası");
+        if (!res.ok) {
+          const ayrinti = [json.stage, json.code, json.detail, json.message, json.details]
+            .filter(Boolean)
+            .join(" | ");
+          throw new Error(ayrinti || json.error || "kayıt hatası");
+        }
         if (json.pinKodu) {
           setGosterilenPin(json.pinKodu);
           setMode("register");
