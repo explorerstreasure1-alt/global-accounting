@@ -32,8 +32,8 @@ ALTER TABLE users
   ADD COLUMN IF NOT EXISTS pin_status VARCHAR(20) NOT NULL DEFAULT 'active',
   ADD COLUMN IF NOT EXISTS pin_reset_count INTEGER NOT NULL DEFAULT 0;
 
--- Eski şema password_hash'i NOT NULL yapmış olabilir; Better Auth hesap oluştururken
--- şifreyi account tablosunda tutar, users.password_hash null kalabilir.
+-- Eski Neon şemasında password_hash hiç bulunmayabilir veya NOT NULL olabilir.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
 ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
 
 -- bcrypt hash'ini tutabilmek için mevcut pin_kodu sütununu da genişlet
