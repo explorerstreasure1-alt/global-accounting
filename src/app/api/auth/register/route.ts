@@ -164,6 +164,10 @@ export async function POST(req: NextRequest) {
             stage,
             code: "22P02",
             detail: mismatches.join(", "),
+            actualTypes: {
+              accountsId: accountId?.data_type || null,
+              accountsUserId: accountUserId?.data_type || null,
+            },
           },
           { status: 500 },
         );
