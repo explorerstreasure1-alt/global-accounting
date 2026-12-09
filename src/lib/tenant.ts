@@ -3,6 +3,7 @@ import { getSession } from "./auth";
 import { db, hasDatabase } from "@/db";
 import { subscriptions, businesses, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { isDatabaseConfigured } from "./database-env";
 
 export type Business = {
   id: string;
@@ -45,7 +46,7 @@ export type AuthContext =
     };
 
 export function saasConfigured(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return isDatabaseConfigured();
 }
 
 /** Veritabanından işletme bilgisini çeker. */

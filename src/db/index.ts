@@ -7,8 +7,9 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "./schema";
+import { getDatabaseUrl } from "@/lib/database-env";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = getDatabaseUrl();
 
 export const hasDatabase = Boolean(databaseUrl);
 

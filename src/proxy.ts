@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getAuthUser } from "@/lib/auth";
+import { isDatabaseConfigured } from "@/lib/database-env";
 
 /**
  * Route koruma proxy'si — Supabase'siz.
@@ -7,7 +8,7 @@ import { getAuthUser } from "@/lib/auth";
  * /app rotaları giriş gerektirir; /giris zaten girişliyse /app'e yönlendirir.
  */
 function saasOn(): boolean {
-  return Boolean(process.env.DATABASE_URL);
+  return isDatabaseConfigured();
 }
 
 // Basit bellek içi rate limiter (IP başına dakikada N istek).
