@@ -99,11 +99,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const result = NextResponse.json({
       ok: true,
       user: session.user,
       session,
     });
+
+    if (typeof (response as any)?.headers?.getSetCookie === "function") {
+      for (const cookieHeader of (response as any).headers.getSetCookie()) {
+        result.headers.append("set-cookie", cookieHeader);
+      }
+    } else if (typeof (response as any)?.headers?.get === "function") {
+      const cookieHeader = (response as any).headers.get("set-cookie");
+      if (cookieHeader) result.headers.append("set-cookie", cookieHeader);
+    }
+
+    return result;
   } catch (e: any) {
     const message = [
       e?.message,
