@@ -259,14 +259,13 @@ export default function GirisPage() {
                     key={s.deger}
                     type="button"
                     onClick={() => setGizliNesne(s.deger)}
-                    className={`rounded-xl border-2 px-3 py-3 text-sm flex flex-col items-center gap-1 transition-all ${
+                    className={`rounded-xl border-2 px-3 py-3 flex items-center justify-center transition-all ${
                       gizliNesne === s.deger
                         ? "bg-slate-900 text-white border-slate-900"
                         : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50 hover:border-slate-400"
                     }`}
                   >
-                    <I name={s.icon as any} size={18} />
-                    <span className="text-[10px] leading-none">{t(s.labelKey)}</span>
+                    <I name={s.icon as any} size={20} />
                   </button>
                 ))}
               </div>
@@ -370,14 +369,13 @@ export default function GirisPage() {
                     key={s.deger}
                     type="button"
                     onClick={() => setResetNesne(s.deger)}
-                    className={`rounded-xl border-2 px-3 py-3 text-sm flex flex-col items-center gap-1 transition-all ${
+                    className={`rounded-xl border-2 px-3 py-3 flex items-center justify-center transition-all ${
                       resetNesne === s.deger
                         ? "bg-slate-900 text-white border-slate-900"
                         : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50 hover:border-slate-400"
                     }`}
                   >
-                    <I name={s.icon as any} size={18} />
-                    <span className="text-[10px] leading-none">{t(s.labelKey)}</span>
+                    <I name={s.icon as any} size={20} />
                   </button>
                 ))}
               </div>
