@@ -172,6 +172,25 @@ export async function POST(req: NextRequest) {
           { status: 500 },
         );
       }
+
+      const requiredAccountColumns = [
+        "id", "account_id", "provider_id", "user_id", "password",
+        "created_at", "updated_at",
+      ];
+      const missingAccountColumns = requiredAccountColumns.filter(
+        (columnName) => !accountColumns.some((row: { column_name: string }) => row.column_name === columnName),
+      );
+      if (missingAccountColumns.length) {
+        return NextResponse.json(
+          {
+            error: "SCHEMA_ACCOUNTS_MISSING_COLUMNS",
+            stage,
+            code: "42703",
+            detail: missingAccountColumns.join(", "),
+          },
+          { status: 500 },
+        );
+      }
     }
 
     // Aynı e-posta için kısmi/tamamlanmış kullanıcı kalmışsa Better Auth'u tekrar çağırma.
