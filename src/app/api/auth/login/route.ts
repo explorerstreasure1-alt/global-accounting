@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
 import { pool } from "@/db";
 import bcrypt from "bcryptjs";
-import { hashPassword } from "better-auth/crypto";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { ensureBetterAuthAccountsSchema } from "@/lib/auth-schema";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export async function POST(req: NextRequest) {
 
     // Eski users.password_hash kayıtlarını zarar vermeden Better Auth credential'a köprüle.
     if (pool) {
+      await ensureBetterAuthAccountsSchema(pool);
       const legacyUser = await pool.query(
         `SELECT id, password_hash
          FROM users
@@ -39,8 +41,13 @@ export async function POST(req: NextRequest) {
         | { id: string; password_hash: string | null }
         | undefined;
 
-      if (user?.password_hash && String(user.password_hash).startsWith("$2")) {
-        const matchesLegacyPassword = await bcrypt.compare(String(password), user.password_hash);
+      if (user?.password_hash) {
+        const legacyHash = String(user.password_hash);
+        const matchesLegacyPassword = legacyHash.startsWith("$2")
+          ? await bcrypt.compare(String(password), legacyHash)
+          : legacyHash.includes(":")
+            ? await verifyPassword({ hash: legacyHash, password: String(password) })
+            : false;
         if (matchesLegacyPassword) {
           const credential = await pool.query(
             `SELECT id, password

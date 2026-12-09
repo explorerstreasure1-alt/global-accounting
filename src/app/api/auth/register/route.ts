@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
 import { db, pool } from "@/db";
+import { ensureBetterAuthAccountsSchema } from "@/lib/auth-schema";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
@@ -84,9 +85,10 @@ export async function POST(req: NextRequest) {
     const normalizedNesne = String(gizliNesne).trim();
     const normalizedTelefon = String(telefon).trim();
 
-    // Better Auth hatayı gizleyebildiği için kurulumdan önce beklenen sütunları kontrol et.
+    // Better Auth hatayı gizleyebildiği için kurulumdan önce eksik accounts sütunlarını güvenli ekle.
     stage = "schema-preflight";
     if (pool) {
+      await ensureBetterAuthAccountsSchema(pool);
       const columnResult = await pool.query(
         `SELECT expected.column_name
          FROM (VALUES
