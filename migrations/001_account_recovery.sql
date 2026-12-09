@@ -4,13 +4,35 @@
 -- Geriye dönük uyumludur (IF NOT EXISTS / DEFAULT değerler).
 -- ============================================================
 
--- 1. users tablosuna kurtarma alanları
+-- 1. users tablosuna Drizzle şemasıyla uyumlu kurtarma/PIN alanları
 ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS name VARCHAR(255),
+  ADD COLUMN IF NOT EXISTS image VARCHAR(500),
+  ADD COLUMN IF NOT EXISTS anne_adi VARCHAR(255) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS gizli_nesne VARCHAR(100) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS telefon VARCHAR(50) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS pin_kodu VARCHAR(255) NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS secret_object VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS phone_last4 VARCHAR(4),
+  ADD COLUMN IF NOT EXISTS secret_answer VARCHAR(100),
+  ADD COLUMN IF NOT EXISTS recovery_pin VARCHAR(4),
+  ADD COLUMN IF NOT EXISTS plan VARCHAR(20) NOT NULL DEFAULT 'free',
+  ADD COLUMN IF NOT EXISTS subscription_status VARCHAR(20) NOT NULL DEFAULT 'active',
+  ADD COLUMN IF NOT EXISTS subscription_ends_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS password_reset_token VARCHAR(255),
   ADD COLUMN IF NOT EXISTS password_reset_expires TIMESTAMP,
   ADD COLUMN IF NOT EXISTS password_reset_approved BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS recovery_attempts INTEGER NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS recovery_locked_until TIMESTAMP;
+  ADD COLUMN IF NOT EXISTS recovery_locked_until TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS pin_created_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS pin_status VARCHAR(20) NOT NULL DEFAULT 'active',
+  ADD COLUMN IF NOT EXISTS pin_reset_count INTEGER NOT NULL DEFAULT 0;
+
+-- bcrypt hash'ini tutabilmek için mevcut pin_kodu sütununu da genişlet
+ALTER TABLE users ALTER COLUMN pin_kodu TYPE VARCHAR(255);
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_pin_kodu_idx ON users(pin_kodu);
 
 -- 2. account_recovery_requests tablosu (audit + yönetici onayı)
 CREATE TABLE IF NOT EXISTS account_recovery_requests (
