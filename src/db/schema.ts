@@ -76,7 +76,7 @@ export const users = pgTable(
     anneAdi: varchar("anne_adi", { length: 255 }).notNull().default(""), // kayıt anında BÜYÜK HARF normalize edilir
     gizliNesne: varchar("gizli_nesne", { length: 100 }).notNull().default(""), // Anahtar, Saat, Gözlük, Yüzük, Cüzdan, Pusula vb.
     telefon: varchar("telefon", { length: 50 }).notNull().default(""), // tam telefon numarası
-    pinKodu: varchar("pin_kodu", { length: 255 }).notNull().default("").unique(), // bcrypt hash'lenmiş PIN
+    pinKodu: varchar("pin_kodu", { length: 255 }).unique(), // Better Auth kayıtında null; kayıt sonrası bcrypt hash doldurulur
     // Eski alanlar geri uyumluluk için korunur (yeni kayıtlarda doldurulmaz)
     secretObject: varchar("secret_object", { length: 100 }),
     phoneLast4: varchar("phone_last4", { length: 4 }),

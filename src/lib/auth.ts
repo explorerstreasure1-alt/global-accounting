@@ -34,7 +34,7 @@ export type UserProfile = {
   anneAdi: string;
   gizliNesne: string;
   telefon: string;
-  pinKodu: string; // hash'lenmiş PIN
+  pinKodu: string | null; // Better Auth kayıtında null, ardından hash'lenmiş PIN
   pinCreatedAt: Date | null;
   pinStatus: string; // active | expired | revoked | reset
   pinResetCount: number;

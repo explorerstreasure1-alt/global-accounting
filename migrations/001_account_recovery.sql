@@ -36,8 +36,11 @@ ALTER TABLE users
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
 ALTER TABLE users ALTER COLUMN password_hash DROP NOT NULL;
 
--- bcrypt hash'ini tutabilmek için mevcut pin_kodu sütununu da genişlet
+-- Better Auth ilk kullanıcı insertinde pin_kodu NULL kalmalıdır.
+-- Boş string unique constraint çakışmasını önlemek için NOT NULL/default kaldırılır.
 ALTER TABLE users ALTER COLUMN pin_kodu TYPE VARCHAR(255);
+ALTER TABLE users ALTER COLUMN pin_kodu DROP NOT NULL;
+ALTER TABLE users ALTER COLUMN pin_kodu DROP DEFAULT;
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_pin_kodu_idx ON users(pin_kodu);
 
