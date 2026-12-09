@@ -1,5 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
+import { pool } from "@/db";
+import bcrypt from "bcryptjs";
+import { hashPassword } from "better-auth/crypto";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +21,53 @@ export async function POST(req: NextRequest) {
         { error: "email_and_password_required" },
         { status: 400 },
       );
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+
+    // Eski users.password_hash kayıtlarını zarar vermeden Better Auth credential'a köprüle.
+    if (pool) {
+      const legacyUser = await pool.query(
+        `SELECT id, password_hash
+         FROM users
+         WHERE lower(email) = lower($1)
+         LIMIT 1`,
+        [normalizedEmail],
+      );
+
+      const user = legacyUser.rows[0] as
+        | { id: string; password_hash: string | null }
+        | undefined;
+
+      if (user?.password_hash && String(user.password_hash).startsWith("$2")) {
+        const matchesLegacyPassword = await bcrypt.compare(String(password), user.password_hash);
+        if (matchesLegacyPassword) {
+          const credential = await pool.query(
+            `SELECT id, password
+             FROM accounts
+             WHERE user_id = $1 AND provider_id = 'credential'
+             LIMIT 1`,
+            [user.id],
+          );
+          const betterAuthPassword = await hashPassword(String(password));
+
+          if (credential.rows.length) {
+            await pool.query(
+              `UPDATE accounts
+               SET password = $1, account_id = $2, updated_at = NOW()
+               WHERE id = $3`,
+              [betterAuthPassword, user.id, credential.rows[0].id],
+            );
+          } else {
+            await pool.query(
+              `INSERT INTO accounts
+               (id, account_id, provider_id, user_id, password, created_at, updated_at)
+               VALUES (gen_random_uuid(), $1, 'credential', $1, $2, NOW(), NOW())`,
+              [user.id, betterAuthPassword],
+            );
+          }
+        }
+      }
     }
 
     const response = await auth.api.signInEmail({
