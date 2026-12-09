@@ -87,7 +87,12 @@ export async function POST(req: NextRequest) {
       ? await (response as any).json()
       : response) as any;
 
-    if (!data || !data.session) {
+    const session = data?.session
+      ?? (data?.token && data?.user
+        ? { token: data.token, user: data.user }
+        : null);
+
+    if (!session) {
       return NextResponse.json(
         { error: "invalid_credentials" },
         { status: 401 },
@@ -96,8 +101,8 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      user: data.session.user,
-      session: data.session,
+      user: session.user,
+      session,
     });
   } catch (e: any) {
     console.error("[auth login]", e?.message || e);
