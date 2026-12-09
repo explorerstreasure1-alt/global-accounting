@@ -69,7 +69,7 @@ export const users = pgTable(
     email: varchar("email", { length: 255 }).notNull().unique(),
     name: varchar("name", { length: 255 }),
     passwordHash: varchar("password_hash", { length: 255 }),
-    role: userRoleEnum("role").notNull().default("user"),
+    role: varchar("role", { length: 20 }).notNull().default("user"),
     emailVerified: boolean("email_verified").notNull().default(false),
     image: varchar("image", { length: 500 }),
     // Güvenlik / kurtarma bilgileri (e-posta doğrulamasız 6 haneli PIN akışı)

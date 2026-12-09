@@ -139,6 +139,27 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Aynı e-posta için kısmi/tamamlanmış kullanıcı kalmışsa Better Auth'u tekrar çağırma.
+    stage = "check-existing-email";
+    const normalizedEmail = String(email).trim().toLowerCase();
+    if (pool) {
+      const existingUser = await pool.query(
+        `SELECT id FROM users WHERE lower(email) = lower($1) LIMIT 1`,
+        [normalizedEmail],
+      );
+      if (existingUser.rows.length) {
+        return NextResponse.json(
+          {
+            error: "EMAIL_ALREADY_EXISTS",
+            stage,
+            code: "23505",
+            detail: "Bu e-posta adresi için bir kullanıcı kaydı zaten mevcut. Giriş yapın veya başka bir e-posta kullanın.",
+          },
+          { status: 409 },
+        );
+      }
+    }
+
     // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir)
     stage = "better-auth-signup";
     const signUpResponse = await auth.api.signUpEmail({
