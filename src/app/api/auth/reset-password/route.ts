@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
-import bcrypt from "bcryptjs";
+import { hashPassword } from "better-auth/crypto";
 
 /**
  * Şifre sıfırlama — yönetici onaylı token gerekli.
@@ -79,8 +79,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Şifreyi hash'le ve kaydet
-    const passwordHash = await bcrypt.hash(yeniSifre, 12);
+    // Better Auth scrypt credential'i ve legacy users.password_hash'i senkron tut.
+    const passwordHash = await hashPassword(String(yeniSifre));
 
     await db
       .update(users)
@@ -93,6 +93,30 @@ export async function POST(req: NextRequest) {
         passwordResetApproved: false,
       })
       .where(eq(users.id, u.id));
+
+    if (pool) {
+      const credential = await pool.query(
+        `SELECT id FROM accounts
+         WHERE user_id = $1 AND provider_id = 'credential'
+         LIMIT 1`,
+        [u.id],
+      );
+      if (credential.rows.length) {
+        await pool.query(
+          `UPDATE accounts
+           SET password = $1, account_id = $2, updated_at = NOW()
+           WHERE id = $3`,
+          [passwordHash, u.id, credential.rows[0].id],
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO accounts
+           (id, account_id, provider_id, user_id, password, created_at, updated_at)
+           VALUES (gen_random_uuid(), $1, 'credential', $1, $2, NOW(), NOW())`,
+          [u.id, passwordHash],
+        );
+      }
+    }
 
     return NextResponse.json({
       ok: true,
