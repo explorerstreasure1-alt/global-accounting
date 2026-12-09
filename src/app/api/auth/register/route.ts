@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
-import { db } from "@/db";
+import { db, pool } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
@@ -83,6 +83,61 @@ export async function POST(req: NextRequest) {
     const normalizedAnneAdi = String(anneAdi).trim().toUpperCase();
     const normalizedNesne = String(gizliNesne).trim();
     const normalizedTelefon = String(telefon).trim();
+
+    // Better Auth hatayı gizleyebildiği için kurulumdan önce beklenen sütunları kontrol et.
+    stage = "schema-preflight";
+    if (pool) {
+      const columnResult = await pool.query(
+        `SELECT expected.column_name
+         FROM (VALUES
+           ('id'), ('email'), ('name'), ('password_hash'), ('role'), ('email_verified'),
+           ('image'), ('anne_adi'), ('gizli_nesne'), ('telefon'), ('pin_kodu'),
+           ('secret_object'), ('phone_last4'), ('secret_answer'), ('recovery_pin'), ('plan'),
+           ('subscription_status'), ('subscription_ends_at'), ('created_at'), ('updated_at'),
+           ('password_reset_token'), ('password_reset_expires'), ('password_reset_approved'),
+           ('recovery_attempts'), ('recovery_locked_until'), ('pin_created_at'),
+           ('pin_status'), ('pin_reset_count')
+         ) AS expected(column_name)
+         LEFT JOIN information_schema.columns actual
+           ON actual.table_schema = current_schema()
+          AND actual.table_name = 'users'
+          AND actual.column_name = expected.column_name
+         WHERE actual.column_name IS NULL`,
+      );
+      const missingColumns = columnResult.rows.map((row: { column_name: string }) => row.column_name);
+      if (missingColumns.length) {
+        return NextResponse.json(
+          {
+            error: "SCHEMA_MISSING_COLUMNS",
+            stage,
+            code: "42703",
+            detail: missingColumns.join(", "),
+          },
+          { status: 500 },
+        );
+      }
+
+      const tableResult = await pool.query(
+        `SELECT table_name
+         FROM information_schema.tables
+         WHERE table_schema = current_schema()
+           AND table_name IN ('users', 'sessions', 'accounts', 'verifications')`,
+      );
+      const existingTables = new Set(tableResult.rows.map((row: { table_name: string }) => row.table_name));
+      const missingTables = ["users", "sessions", "accounts", "verifications"]
+        .filter((tableName) => !existingTables.has(tableName));
+      if (missingTables.length) {
+        return NextResponse.json(
+          {
+            error: "SCHEMA_MISSING_TABLES",
+            stage,
+            code: "42P01",
+            detail: missingTables.join(", "),
+          },
+          { status: 500 },
+        );
+      }
+    }
 
     // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir)
     stage = "better-auth-signup";
