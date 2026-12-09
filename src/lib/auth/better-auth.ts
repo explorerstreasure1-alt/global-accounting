@@ -70,6 +70,9 @@ export const auth = betterAuth({
     },
   },
   advanced: {
+    database: {
+      generateId: "uuid",
+    },
     defaultCookieAttributes: {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
