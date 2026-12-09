@@ -193,7 +193,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Ölüm / geçersiz event türleri için işlenmiş olarak işaretle
-  const subscriptionEndsAt = endsAt ? new Date(endsAt).toISOString() : null;
+  const endsAtDate = endsAt ? new Date(endsAt) : null;
+  const subscriptionEndsAt = endsAtDate && !Number.isNaN(endsAtDate.getTime()) ? endsAtDate.toISOString() : null;
 
   switch (eventType) {
     case "subscription.created":

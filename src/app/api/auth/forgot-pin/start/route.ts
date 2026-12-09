@@ -12,7 +12,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "veritabani-yok" }, { status: 500 });
     }
 
-    const body = await req.json();
+    let body: { email?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+    }
     const { email } = body;
 
     if (!email) {

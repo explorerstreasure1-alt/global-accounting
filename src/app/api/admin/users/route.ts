@@ -83,7 +83,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "forbidden-admin-only" }, { status: 403 });
     }
 
-    const body = await req.json();
+    let body: { targetUserId?: unknown; pinKodu?: unknown; ip?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+    }
     const { targetUserId, pinKodu, ip } = body;
 
     if (!targetUserId || !pinKodu) {

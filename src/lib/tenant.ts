@@ -41,6 +41,7 @@ export type AuthContext =
       business: Business | null;
       canUse: boolean;
       trialLeft: number;
+      subscription: StoredSubscription;
     };
 
 export function saasConfigured(): boolean {
@@ -202,6 +203,7 @@ export async function getAuthContext(): Promise<AuthContext> {
     business: biz,
     canUse,
     trialLeft,
+    subscription,
   } as AuthContext;
 }
 

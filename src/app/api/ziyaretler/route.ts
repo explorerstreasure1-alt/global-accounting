@@ -21,7 +21,12 @@ export async function GET() {
 export async function POST(request: Request) {
   const { db, gate } = await resolveDb();
   if (gate) return gate;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+  }
   const musteriId = String(body.musteriId || "");
   if (!musteriId) return NextResponse.json({ error: "musteri-gerekli" }, { status: 400 });
   const musteri = await db.getMusteri(musteriId);
@@ -41,7 +46,12 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   const { db, gate } = await resolveDb();
   if (gate) return gate;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+  }
   const id = String(body.id || "");
   if (!id) return NextResponse.json({ error: "id-gerekli" }, { status: 400 });
   if (body.tahsilat !== undefined && body.tahsilat !== null) {

@@ -5,7 +5,12 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
+    let body: { email?: unknown; password?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+    }
     const { email, password } = body;
 
     if (!email || !password) {

@@ -19,7 +19,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { db, gate } = await resolveDb();
   if (gate) return gate;
   const { id } = await params;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+  }
   if (body.restore === true) {
     const ok = await db.restoreMusteri(id);
     if (!ok) return NextResponse.json({ error: "not-found" }, { status: 404 });

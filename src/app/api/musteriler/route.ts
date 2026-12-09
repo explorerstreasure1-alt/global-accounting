@@ -23,7 +23,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const { db, gate } = await resolveDb();
   if (gate) return gate;
-  const body = (await request.json()) as Record<string, unknown>;
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+  }
   const ad = String(body.ad || "").trim().slice(0, 60);
   const soyad = String(body.soyad || "").trim().slice(0, 60);
   const telefon = String(body.telefon || "").trim().slice(0, 30);

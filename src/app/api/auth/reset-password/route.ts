@@ -20,9 +20,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "veritabani-yok" }, { status: 500 });
     }
 
-    const body = await req.json();
+    let body: { token?: unknown; yeniSifre?: unknown };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
+    }
     const { token, yeniSifre } = body;
-
     if (!token || !yeniSifre) {
       return NextResponse.json(
         { error: "token_ve_sifre_zorunlu" },

@@ -57,7 +57,7 @@ function mapMesaj(row: Row): SohbetMesaji {
   };
 }
 
-const ZDURUM: ZiyurstDurum[] = ["hazirlaniyor", "hazir", "teslim"];
+const ZDURUM: ZiyaretDurum[] = ["hazirlaniyor", "hazir", "teslim"];
 
 function mapZiyaret(row: Row): Ziyaret {
   const d = String(row.durum ?? "hazirlaniyor");
@@ -72,7 +72,7 @@ function mapZiyaret(row: Row): Ziyaret {
     tutar,
     tarih: String(row.tarih ?? ""),
     not: String(row.not ?? ""),
-    durum: (ZDURUM as string[]).includes(d) ? (d as ZiyurstDurum) : "hazirlaniyor",
+    durum: (ZDURUM as string[]).includes(d) ? (d as ZiyaretDurum) : "hazirlaniyor",
     odenen,
     olusturmaZamani: oz ? new Date(oz as string).toISOString() : new Date().toISOString(),
   };
@@ -112,7 +112,7 @@ export type TenantDb = {
   restoreMusteri(id: string): Promise<boolean>;
   addZiyaret(input: ZiyaretGirdi): Promise<Ziyaret>;
   updateZiyaret(id: string, patch: Partial<Pick<ZiyaretGirdi, "hizmet" | "tutar" | "tarih" | "not">>): Promise<Ziyaret | null>;
-  updateZiyaretDurum(id: string, durum: ZiyurstDurum): Promise<Ziyaret | null>;
+  updateZiyaretDurum(id: string, durum: ZiyaretDurum): Promise<Ziyaret | null>;
   tahsilatEkle(id: string, tutar: number): Promise<Ziyaret | null>;
   deleteZiyaret(id: string): Promise<boolean>;
   listAktifZiyaretler(): Promise<AktifZiyaret[]>;
