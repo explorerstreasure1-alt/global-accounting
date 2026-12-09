@@ -84,6 +84,10 @@ ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS password VARCHAR(255),
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT NOW();
+
+-- Better Auth hesapları için account_id ve provider_id zorunlu ve boş olabilir.
+ALTER TABLE accounts ALTER COLUMN account_id TYPE VARCHAR(255);
+ALTER TABLE accounts ALTER COLUMN provider_id TYPE VARCHAR(255);
 CREATE INDEX IF NOT EXISTS accounts_user_id_idx ON accounts(user_id);
 
 CREATE TABLE IF NOT EXISTS verifications (

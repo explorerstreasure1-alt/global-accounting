@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     const response = await auth.api.signInEmail({
-      body: { email, password },
+      body: { email: normalizedEmail, password },
       headers: Object.fromEntries(req.headers.entries()),
     } as any);
 
