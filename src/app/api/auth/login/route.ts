@@ -105,6 +105,24 @@ export async function POST(req: NextRequest) {
       session,
     });
   } catch (e: any) {
+    const message = [
+      e?.message,
+      e?.body?.message,
+      e?.statusText,
+    ].filter(Boolean).join(" ").toLowerCase();
+
+    if (
+      message.includes("invalid password")
+      || message.includes("invalid email or password")
+      || message.includes("invalid_credentials")
+      || message.includes("user not found")
+    ) {
+      return NextResponse.json(
+        { error: "invalid_credentials" },
+        { status: 401 },
+      );
+    }
+
     console.error("[auth login]", e?.message || e);
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
