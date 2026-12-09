@@ -40,4 +40,22 @@ export async function ensureBetterAuthAccountsSchema(pool: Pool): Promise<void> 
   await pool.query(`
     CREATE INDEX IF NOT EXISTS accounts_user_id_idx ON accounts(user_id)
   `);
+
+  const legacyColumns = await pool.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'accounts'
+      AND column_name IN (
+        'accountid', 'providerid', 'userid', 'accesstoken', 'refreshtoken',
+        'idtoken', 'accesstokenexpiresat', 'refreshtokenexpiresat', 'passwordhash',
+        'createdat', 'updatedat'
+      )
+  `);
+
+  for (const row of legacyColumns.rows as { column_name: string }[]) {
+    await pool.query(
+      `ALTER TABLE accounts ALTER COLUMN "${row.column_name}" DROP NOT NULL`,
+    );
+  }
 }

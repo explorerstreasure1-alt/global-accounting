@@ -85,7 +85,26 @@ ALTER TABLE accounts
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT NOW(),
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT NOW();
 
--- Better Auth hesapları için account_id ve provider_id zorunlu ve boş olabilir.
+-- Eski şemadan kalmış camelCase duplicate kolonlar Better Auth insertini bozmasın.
+DO $$
+DECLARE legacy_name TEXT;
+BEGIN
+  FOREACH legacy_name IN ARRAY ARRAY[
+    'accountid', 'providerid', 'userid', 'accesstoken', 'refreshtoken',
+    'idtoken', 'accesstokenexpiresat', 'refreshtokenexpiresat', 'passwordhash',
+    'createdat', 'updatedat'
+  ] LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'accounts'
+        AND column_name = legacy_name
+    ) THEN
+      EXECUTE format('ALTER TABLE accounts ALTER COLUMN %I DROP NOT NULL', legacy_name);
+    END IF;
+  END LOOP;
+END $$;
+
 ALTER TABLE accounts ALTER COLUMN account_id TYPE VARCHAR(255);
 ALTER TABLE accounts ALTER COLUMN provider_id TYPE VARCHAR(255);
 CREATE INDEX IF NOT EXISTS accounts_user_id_idx ON accounts(user_id);
