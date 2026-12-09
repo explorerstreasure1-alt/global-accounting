@@ -1,5 +1,4 @@
--- ============================================================
--- Hesap Kurtarma Sistemi — Migration
+-- Hesap Kurtarma Sistemi - Migration
 -- Neon SQL Editor'da çalıştırılmalıdır.
 -- Geriye dönük uyumludur (IF NOT EXISTS / DEFAULT değerler).
 -- ============================================================
