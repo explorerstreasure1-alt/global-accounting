@@ -77,15 +77,27 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const response = await auth.api.signInEmail({
-      body: { email: normalizedEmail, password },
-      headers: Object.fromEntries(req.headers.entries()),
-    } as any);
+    const nativeRequest = new Request(
+      new URL("/api/auth/sign-in/email", req.url),
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: req.headers.get("origin") || new URL(req.url).origin,
+          ...(req.headers.get("user-agent")
+            ? { "user-agent": req.headers.get("user-agent") as string }
+            : {}),
+        },
+        body: JSON.stringify({ email: normalizedEmail, password }),
+      },
+    );
+
+    const nativeResponse = await auth.handler(nativeRequest);
 
     // Better Auth sürümlerde Response veya doğrudan JSON nesnesi döndürebilir.
-    const data = (typeof (response as any)?.json === "function"
-      ? await (response as any).json()
-      : response) as any;
+    const data = (typeof (nativeResponse as any)?.json === "function"
+      ? await (nativeResponse as any).json()
+      : nativeResponse) as any;
 
     const session = data?.session
       ?? (data?.token && data?.user
@@ -93,6 +105,9 @@ export async function POST(req: NextRequest) {
         : null);
 
     if (!session) {
+      if (nativeResponse instanceof Response) {
+        return nativeResponse;
+      }
       return NextResponse.json(
         { error: "invalid_credentials" },
         { status: 401 },
@@ -105,13 +120,14 @@ export async function POST(req: NextRequest) {
       session,
     });
 
-    if (typeof (response as any)?.headers?.getSetCookie === "function") {
-      for (const cookieHeader of (response as any).headers.getSetCookie()) {
+    if (nativeResponse instanceof Response) {
+      for (const cookieHeader of nativeResponse.headers.getSetCookie?.() ?? []) {
         result.headers.append("set-cookie", cookieHeader);
       }
-    } else if (typeof (response as any)?.headers?.get === "function") {
-      const cookieHeader = (response as any).headers.get("set-cookie");
-      if (cookieHeader) result.headers.append("set-cookie", cookieHeader);
+      const nativeCookie = nativeResponse.headers.get("set-cookie");
+      if (nativeCookie && !nativeResponse.headers.getSetCookie?.().length) {
+        result.headers.append("set-cookie", nativeCookie);
+      }
     }
 
     return result;
