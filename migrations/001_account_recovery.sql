@@ -210,6 +210,18 @@ CREATE TABLE IF NOT EXISTS businesses (
   polar_customer_id VARCHAR(255), polar_subscription_id VARCHAR(255), polar_order_id VARCHAR(255),
   subscription_ends_at TIMESTAMP, created_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS owner_id UUID REFERENCES users(id) ON DELETE CASCADE;
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS name TEXT;
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS locale VARCHAR(10);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS currency VARCHAR(10);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS plan VARCHAR(20);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS status VARCHAR(20);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP;
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_customer_id VARCHAR(255);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_subscription_id VARCHAR(255);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_order_id VARCHAR(255);
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS subscription_ends_at TIMESTAMP;
+ALTER TABLE businesses ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS businesses_owner_idx ON businesses(owner_id);
 
 CREATE TABLE IF NOT EXISTS kayitlar (

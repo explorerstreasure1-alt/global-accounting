@@ -203,6 +203,18 @@ export async function ensureBetterAuthAccountsSchema(pool: Pool): Promise<void> 
       subscription_ends_at TIMESTAMP, created_at TIMESTAMP NOT NULL DEFAULT NOW()
     )
   `);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS owner_id UUID REFERENCES users(id) ON DELETE CASCADE`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS name TEXT`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS locale VARCHAR(10)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS currency VARCHAR(10)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS plan VARCHAR(20)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS status VARCHAR(20)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS trial_ends_at TIMESTAMP`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_customer_id VARCHAR(255)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_subscription_id VARCHAR(255)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS polar_order_id VARCHAR(255)`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS subscription_ends_at TIMESTAMP`);
+  await pool.query(`ALTER TABLE businesses ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
   await pool.query(`CREATE INDEX IF NOT EXISTS businesses_owner_idx ON businesses(owner_id)`);
 
   await pool.query(`
