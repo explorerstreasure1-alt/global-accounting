@@ -87,12 +87,66 @@ ALTER TABLE accounts
 
 -- Eski şemadan kalmış camelCase duplicate kolonlar Better Auth insertini bozmasın.
 DO $$
+DECLARE column_type TEXT;
 DECLARE legacy_name TEXT;
 BEGIN
+  SELECT data_type INTO column_type
+  FROM information_schema.columns
+  WHERE table_schema = current_schema()
+    AND table_name = 'accounts'
+    AND column_name = 'accountid';
+
+  IF column_type IS NOT NULL THEN
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid DROP NOT NULL';
+    IF column_type = 'uuid' THEN
+      EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid SET DEFAULT gen_random_uuid()';
+    ELSE
+      EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid SET DEFAULT gen_random_uuid()::text';
+    END IF;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'accounts'
+      AND column_name = 'providerid'
+  ) THEN
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN providerid DROP NOT NULL';
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN providerid SET DEFAULT ''credential''';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'accounts'
+      AND column_name = 'userid'
+  ) THEN
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN userid DROP NOT NULL';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'accounts'
+      AND column_name = 'createdat'
+  ) THEN
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN createdat DROP NOT NULL';
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN createdat SET DEFAULT NOW()';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = current_schema()
+      AND table_name = 'accounts'
+      AND column_name = 'updatedat'
+  ) THEN
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN updatedat DROP NOT NULL';
+    EXECUTE 'ALTER TABLE accounts ALTER COLUMN updatedat SET DEFAULT NOW()';
+  END IF;
+
   FOREACH legacy_name IN ARRAY ARRAY[
-    'accountid', 'providerid', 'userid', 'accesstoken', 'refreshtoken',
-    'idtoken', 'accesstokenexpiresat', 'refreshtokenexpiresat', 'passwordhash',
-    'createdat', 'updatedat'
+    'accesstoken', 'refreshtoken', 'idtoken', 'accesstokenexpiresat',
+    'refreshtokenexpiresat', 'passwordhash'
   ] LOOP
     IF EXISTS (
       SELECT 1 FROM information_schema.columns

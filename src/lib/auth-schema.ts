@@ -41,21 +41,77 @@ export async function ensureBetterAuthAccountsSchema(pool: Pool): Promise<void> 
     CREATE INDEX IF NOT EXISTS accounts_user_id_idx ON accounts(user_id)
   `);
 
-  const legacyColumns = await pool.query(`
-    SELECT column_name
-    FROM information_schema.columns
-    WHERE table_schema = current_schema()
-      AND table_name = 'accounts'
-      AND column_name IN (
-        'accountid', 'providerid', 'userid', 'accesstoken', 'refreshtoken',
-        'idtoken', 'accesstokenexpiresat', 'refreshtokenexpiresat', 'passwordhash',
-        'createdat', 'updatedat'
-      )
-  `);
+  await pool.query(`
+    DO $$
+    DECLARE column_type TEXT;
+    BEGIN
+      SELECT data_type INTO column_type
+      FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'accounts'
+        AND column_name = 'accountid';
 
-  for (const row of legacyColumns.rows as { column_name: string }[]) {
-    await pool.query(
-      `ALTER TABLE accounts ALTER COLUMN "${row.column_name}" DROP NOT NULL`,
-    );
-  }
+      IF column_type IS NOT NULL THEN
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid DROP NOT NULL';
+        IF column_type = 'uuid' THEN
+          EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid SET DEFAULT gen_random_uuid()';
+        ELSE
+          EXECUTE 'ALTER TABLE accounts ALTER COLUMN accountid SET DEFAULT gen_random_uuid()::text';
+        END IF;
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'accounts'
+          AND column_name = 'providerid'
+      ) THEN
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN providerid DROP NOT NULL';
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN providerid SET DEFAULT ''credential''';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'accounts'
+          AND column_name = 'userid'
+      ) THEN
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN userid DROP NOT NULL';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'accounts'
+          AND column_name = 'createdat'
+      ) THEN
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN createdat DROP NOT NULL';
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN createdat SET DEFAULT NOW()';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'accounts'
+          AND column_name = 'updatedat'
+      ) THEN
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN updatedat DROP NOT NULL';
+        EXECUTE 'ALTER TABLE accounts ALTER COLUMN updatedat SET DEFAULT NOW()';
+      END IF;
+
+      FOREACH column_type IN ARRAY ARRAY[
+        'accesstoken', 'refreshtoken', 'idtoken', 'accesstokenexpiresat',
+        'refreshtokenexpiresat', 'passwordhash'
+      ] LOOP
+        IF EXISTS (
+          SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema()
+            AND table_name = 'accounts'
+            AND column_name = column_type
+        ) THEN
+          EXECUTE format('ALTER TABLE accounts ALTER COLUMN %I DROP NOT NULL', column_type);
+        END IF;
+      END LOOP;
+    END $$
+  `);
 }
