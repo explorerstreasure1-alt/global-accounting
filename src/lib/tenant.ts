@@ -179,6 +179,32 @@ export async function getAuthContext(): Promise<AuthContext> {
   }
 
   if (!biz) {
+    if (hasDatabase && db) {
+      try {
+        const created = await db
+          .insert(businesses)
+          .values({
+            ownerId: userId,
+            name: "My Tailor Shop",
+            locale: "en",
+            currency: "USD",
+            plan: sub.plan,
+            status: sub.status,
+            trialEndsAt: sub.trialEndsAt ? new Date(sub.trialEndsAt) : null,
+            polarCustomerId: sub.polarCustomerId,
+            polarSubscriptionId: sub.polarSubscriptionId,
+            polarOrderId: sub.polarOrderId,
+            subscriptionEndsAt: sub.subscriptionEndsAt ? new Date(sub.subscriptionEndsAt) : null,
+          })
+          .returning({ id: businesses.id });
+        biz = await getBusinessFromDb(userId);
+      } catch {
+        biz = null;
+      }
+    }
+  }
+
+  if (!biz && !hasDatabase) {
     biz = {
       id: "",
       owner_id: userId,
