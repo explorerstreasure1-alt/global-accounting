@@ -41,55 +41,57 @@ export async function POST(req: NextRequest) {
         | { id: string; password_hash: string | null }
         | undefined;
 
-      if (user?.password_hash) {
-        const credential = await pool.query(
-          `SELECT id, password
-           FROM accounts
-           WHERE user_id = $1 AND provider_id = 'credential'
-           LIMIT 1`,
-          [user.id],
+      if (!user) {
+        return NextResponse.json(
+          { error: "invalid_credentials" },
+          { status: 401 },
         );
+      }
 
-        let passwordMatches = false;
-        if (credential.rows.length && credential.rows[0].password) {
-          passwordMatches = String(credential.rows[0].password).includes(":")
-            ? await verifyPassword({ hash: String(credential.rows[0].password), password: String(password) })
+      const credential = await pool.query(
+        `SELECT id, password
+         FROM accounts
+         WHERE user_id = $1 AND provider_id = 'credential'
+         LIMIT 1`,
+        [user.id],
+      );
+
+      let passwordMatches = false;
+      if (credential.rows.length && credential.rows[0].password) {
+        passwordMatches = String(credential.rows[0].password).includes(":")
+          ? await verifyPassword({ hash: String(credential.rows[0].password), password: String(password) })
+          : false;
+      } else if (user.password_hash) {
+        const legacyHash = String(user.password_hash);
+        passwordMatches = legacyHash.startsWith("$2")
+          ? await bcrypt.compare(String(password), legacyHash)
+          : legacyHash.includes(":")
+            ? await verifyPassword({ hash: legacyHash, password: String(password) })
             : false;
-        } else {
-          const legacyHash = String(user.password_hash);
-          passwordMatches = legacyHash.startsWith("$2")
-            ? await bcrypt.compare(String(password), legacyHash)
-            : legacyHash.includes(":")
-              ? await verifyPassword({ hash: legacyHash, password: String(password) })
-              : false;
-        }
+      }
 
-        if (!passwordMatches) {
-          return NextResponse.json(
-            { error: "invalid_credentials" },
-            { status: 401 },
-          );
-        }
+      if (!passwordMatches) {
+        return NextResponse.json(
+          { error: "invalid_credentials" },
+          { status: 401 },
+        );
+      }
 
-        if (passwordMatches) {
-          const betterAuthPassword = await hashPassword(String(password));
-
-          if (credential.rows.length) {
-            await pool.query(
-              `UPDATE accounts
-               SET password = $1, account_id = $2, updated_at = NOW()
-               WHERE id = $3`,
-              [betterAuthPassword, user.id, credential.rows[0].id],
-            );
-          } else {
-            await pool.query(
-              `INSERT INTO accounts
-               (id, account_id, provider_id, user_id, password, created_at, updated_at)
-               VALUES (gen_random_uuid(), $1, 'credential', $1, $2, NOW(), NOW())`,
-              [user.id, betterAuthPassword],
-            );
-          }
-        }
+      const betterAuthPassword = await hashPassword(String(password));
+      if (credential.rows.length) {
+        await pool.query(
+          `UPDATE accounts
+           SET password = $1, account_id = $2, updated_at = NOW()
+           WHERE id = $3`,
+          [betterAuthPassword, user.id, credential.rows[0].id],
+        );
+      } else {
+        await pool.query(
+          `INSERT INTO accounts
+           (id, account_id, provider_id, user_id, password, created_at, updated_at)
+           VALUES (gen_random_uuid(), $1, 'credential', $1, $2, NOW(), NOW())`,
+          [user.id, betterAuthPassword],
+        );
       }
     }
 
