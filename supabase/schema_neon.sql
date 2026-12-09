@@ -7,11 +7,71 @@
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
   email varchar(255) not null unique,
-  username varchar(100),
-  password_hash varchar(255) not null,
+  name varchar(255),
+  password_hash varchar(255),
   role varchar(20) not null default 'user',
   email_verified boolean not null default false,
-  created_at timestamptz not null default now()
+  image varchar(500),
+  anne_adi varchar(255) not null default '',
+  gizli_nesne varchar(100) not null default '',
+  telefon varchar(50) not null default '',
+  pin_kodu varchar(255) not null default '',
+  secret_object varchar(100),
+  phone_last4 varchar(4),
+  secret_answer varchar(100),
+  recovery_pin varchar(4),
+  plan varchar(20) not null default 'free',
+  subscription_status varchar(20) not null default 'active',
+  subscription_ends_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  password_reset_token varchar(255),
+  password_reset_expires timestamptz,
+  password_reset_approved boolean not null default false,
+  recovery_attempts integer not null default 0,
+  recovery_locked_until timestamptz,
+  pin_created_at timestamptz,
+  pin_status varchar(20) not null default 'active',
+  pin_reset_count integer not null default 0
+);
+create unique index if not exists users_pin_kodu_idx on users(pin_kodu);
+
+create table if not exists sessions (
+  id uuid primary key default gen_random_uuid(),
+  token varchar(255) unique not null,
+  user_id uuid not null references users(id) on delete cascade,
+  expires_at timestamptz not null,
+  ip_address varchar(45),
+  user_agent text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists sessions_user_id_idx on sessions(user_id);
+
+create table if not exists accounts (
+  id uuid primary key default gen_random_uuid(),
+  account_id varchar(255) not null,
+  provider_id varchar(255) not null,
+  user_id uuid not null references users(id) on delete cascade,
+  access_token text,
+  refresh_token text,
+  id_token text,
+  access_token_expires_at timestamptz,
+  refresh_token_expires_at timestamptz,
+  scope text,
+  password varchar(255),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists accounts_user_id_idx on accounts(user_id);
+
+create table if not exists verifications (
+  id uuid primary key default gen_random_uuid(),
+  identifier varchar(255) not null,
+  value varchar(255) not null,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 -- 2) İŞLETMELER (her kullanıcı bir işletme sahibi = Canva'daki ayrı çalışma alanı)

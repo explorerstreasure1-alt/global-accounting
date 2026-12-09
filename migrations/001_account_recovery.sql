@@ -7,6 +7,9 @@
 -- 1. users tablosuna Drizzle şemasıyla uyumlu kurtarma/PIN alanları
 ALTER TABLE users
   ADD COLUMN IF NOT EXISTS name VARCHAR(255),
+  ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255),
+  ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user',
+  ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN IF NOT EXISTS image VARCHAR(500),
   ADD COLUMN IF NOT EXISTS anne_adi VARCHAR(255) NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS gizli_nesne VARCHAR(100) NOT NULL DEFAULT '',
@@ -33,6 +36,44 @@ ALTER TABLE users
 ALTER TABLE users ALTER COLUMN pin_kodu TYPE VARCHAR(255);
 
 CREATE UNIQUE INDEX IF NOT EXISTS users_pin_kodu_idx ON users(pin_kodu);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  token VARCHAR(255) UNIQUE NOT NULL,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMP NOT NULL,
+  ip_address VARCHAR(45),
+  user_agent TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id VARCHAR(255) NOT NULL,
+  provider_id VARCHAR(255) NOT NULL,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  access_token TEXT,
+  refresh_token TEXT,
+  id_token TEXT,
+  access_token_expires_at TIMESTAMP,
+  refresh_token_expires_at TIMESTAMP,
+  scope TEXT,
+  password VARCHAR(255),
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS accounts_user_id_idx ON accounts(user_id);
+
+CREATE TABLE IF NOT EXISTS verifications (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  identifier VARCHAR(255) NOT NULL,
+  value VARCHAR(255) NOT NULL,
+  expires_at TIMESTAMP NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
 
 -- 2. account_recovery_requests tablosu (audit + yönetici onayı)
 CREATE TABLE IF NOT EXISTS account_recovery_requests (
