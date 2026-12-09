@@ -56,6 +56,35 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_user_id_idx ON sessions(user_id);
 
+ALTER TABLE sessions
+  ADD COLUMN IF NOT EXISTS token VARCHAR(255),
+  ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP,
+  ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45),
+  ADD COLUMN IF NOT EXISTS user_agent TEXT,
+  ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW();
+
+DO $$
+DECLARE legacy_name TEXT;
+BEGIN
+  FOREACH legacy_name IN ARRAY ARRAY[
+    'userid', 'expiresat', 'ipaddress', 'useragent', 'createdat', 'updatedat'
+  ] LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'sessions'
+        AND column_name = legacy_name
+    ) THEN
+      EXECUTE format('ALTER TABLE sessions ALTER COLUMN %I DROP NOT NULL', legacy_name);
+      IF legacy_name IN ('createdat', 'updatedat') THEN
+        EXECUTE format('ALTER TABLE sessions ALTER COLUMN %I SET DEFAULT NOW()', legacy_name);
+      END IF;
+    END IF;
+  END LOOP;
+END $$;
+
 CREATE TABLE IF NOT EXISTS accounts (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   account_id VARCHAR(255) NOT NULL,

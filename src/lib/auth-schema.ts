@@ -42,6 +42,84 @@ export async function ensureBetterAuthAccountsSchema(pool: Pool): Promise<void> 
   `);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      token VARCHAR(255) UNIQUE NOT NULL,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TIMESTAMP NOT NULL,
+      ip_address VARCHAR(45),
+      user_agent TEXT,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
+    ALTER TABLE sessions
+      ADD COLUMN IF NOT EXISTS token VARCHAR(255),
+      ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS ip_address VARCHAR(45),
+      ADD COLUMN IF NOT EXISTS user_agent TEXT,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW(),
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW()
+  `);
+
+  await pool.query(`
+    DO $$
+    BEGIN
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'sessions'
+          AND column_name = 'userid'
+      ) THEN
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN userid DROP NOT NULL';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'sessions'
+          AND column_name = 'createdat'
+      ) THEN
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN createdat DROP NOT NULL';
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN createdat SET DEFAULT NOW()';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'sessions'
+          AND column_name = 'updatedat'
+      ) THEN
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN updatedat DROP NOT NULL';
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN updatedat SET DEFAULT NOW()';
+      END IF;
+
+      IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'sessions'
+          AND column_name = 'expiresat'
+      ) THEN
+        EXECUTE 'ALTER TABLE sessions ALTER COLUMN expiresat DROP NOT NULL';
+      END IF;
+    END $$
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS verifications (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      identifier VARCHAR(255) NOT NULL,
+      value VARCHAR(255) NOT NULL,
+      expires_at TIMESTAMP NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await pool.query(`
     DO $$
     DECLARE column_type TEXT;
     BEGIN
