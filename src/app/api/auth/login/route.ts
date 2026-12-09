@@ -42,20 +42,36 @@ export async function POST(req: NextRequest) {
         | undefined;
 
       if (user?.password_hash) {
-        const legacyHash = String(user.password_hash);
-        const matchesLegacyPassword = legacyHash.startsWith("$2")
-          ? await bcrypt.compare(String(password), legacyHash)
-          : legacyHash.includes(":")
-            ? await verifyPassword({ hash: legacyHash, password: String(password) })
+        const credential = await pool.query(
+          `SELECT id, password
+           FROM accounts
+           WHERE user_id = $1 AND provider_id = 'credential'
+           LIMIT 1`,
+          [user.id],
+        );
+
+        let passwordMatches = false;
+        if (credential.rows.length && credential.rows[0].password) {
+          passwordMatches = String(credential.rows[0].password).includes(":")
+            ? await verifyPassword({ hash: String(credential.rows[0].password), password: String(password) })
             : false;
-        if (matchesLegacyPassword) {
-          const credential = await pool.query(
-            `SELECT id, password
-             FROM accounts
-             WHERE user_id = $1 AND provider_id = 'credential'
-             LIMIT 1`,
-            [user.id],
+        } else {
+          const legacyHash = String(user.password_hash);
+          passwordMatches = legacyHash.startsWith("$2")
+            ? await bcrypt.compare(String(password), legacyHash)
+            : legacyHash.includes(":")
+              ? await verifyPassword({ hash: legacyHash, password: String(password) })
+              : false;
+        }
+
+        if (!passwordMatches) {
+          return NextResponse.json(
+            { error: "invalid_credentials" },
+            { status: 401 },
           );
+        }
+
+        if (passwordMatches) {
           const betterAuthPassword = await hashPassword(String(password));
 
           if (credential.rows.length) {
