@@ -139,7 +139,11 @@ export async function POST(req: NextRequest) {
     ].filter(Boolean).join(" ").toLowerCase();
 
     if (
-      message.includes("invalid password")
+      e?.statusCode === 401
+      || e?.statusCode === 403
+      || e?.body?.code === "INVALID_PASSWORD"
+      || e?.body?.code === "INVALID_EMAIL_OR_PASSWORD"
+      || message.includes("invalid password")
       || message.includes("invalid email or password")
       || message.includes("invalid_credentials")
       || message.includes("user not found")
