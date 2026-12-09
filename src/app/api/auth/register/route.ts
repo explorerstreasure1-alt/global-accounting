@@ -137,6 +137,37 @@ export async function POST(req: NextRequest) {
           { status: 500 },
         );
       }
+
+      const authColumnResult = await pool.query(
+        `SELECT table_name, column_name, data_type, column_default, is_nullable
+         FROM information_schema.columns
+         WHERE table_schema = current_schema()
+           AND (
+             (table_name = 'accounts' AND column_name IN ('id', 'account_id', 'provider_id', 'user_id', 'password', 'created_at', 'updated_at'))
+             OR (table_name = 'sessions' AND column_name IN ('id', 'token', 'user_id', 'expires_at', 'created_at', 'updated_at'))
+           )`,
+      );
+      const accountColumns = authColumnResult.rows.filter((row: { table_name: string }) => row.table_name === "accounts");
+      const accountId = accountColumns.find((row: { column_name: string }) => row.column_name === "id");
+      const accountUserId = accountColumns.find((row: { column_name: string }) => row.column_name === "user_id");
+      const mismatches: string[] = [];
+      if (accountId?.data_type !== "uuid" || !String(accountId?.column_default || "").includes("gen_random_uuid")) {
+        mismatches.push("accounts.id_uuid_default");
+      }
+      if (accountUserId?.data_type !== "uuid") {
+        mismatches.push("accounts.user_id_uuid");
+      }
+      if (mismatches.length) {
+        return NextResponse.json(
+          {
+            error: "SCHEMA_AUTH_ID_MISMATCH",
+            stage,
+            code: "22P02",
+            detail: mismatches.join(", "),
+          },
+          { status: 500 },
+        );
+      }
     }
 
     // Aynı e-posta için kısmi/tamamlanmış kullanıcı kalmışsa Better Auth'u tekrar çağırma.
@@ -224,21 +255,26 @@ export async function POST(req: NextRequest) {
         "BU 6 HANELI ÖZEL KODU (PIN) KOPYALAYIN VE GÜVENLI BİR YERE SAKLAYIN. Kodu kimseyle paylaşmayın. Pinizi unutursanız veya kaydederseniz hesap kurtarımı yalnızca yönetici ile mümkündür.",
     });
   } catch (e: any) {
+    const cause = e?.cause || e?.originalError || null;
     console.error("[auth register]", {
       message: e?.message || String(e),
-      code: e?.code,
-      detail: e?.detail,
-      constraint: e?.constraint,
-      table: e?.table,
-      column: e?.column,
+      code: e?.code || cause?.code,
+      detail: e?.detail || cause?.detail,
+      constraint: e?.constraint || cause?.constraint,
+      table: e?.table || cause?.table,
+      column: e?.column || cause?.column,
+      causeCode: cause?.code,
+      causeMessage: cause?.message,
     });
     return NextResponse.json(
       {
         error: "server_error",
         stage,
-        code: e?.code,
-        detail: e?.detail,
+        code: e?.code || cause?.code,
+        detail: e?.detail || cause?.detail,
         message: e?.message || null,
+        causeCode: cause?.code,
+        causeMessage: cause?.message,
       },
       { status: 500 },
     );
