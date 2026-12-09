@@ -82,8 +82,10 @@ export async function POST(req: NextRequest) {
       headers: Object.fromEntries(req.headers.entries()),
     } as any);
 
-    // Better Auth bir Response döner; JSON'ı parse etmeliyiz
-    const data = (await response.json()) as any;
+    // Better Auth sürümlerde Response veya doğrudan JSON nesnesi döndürebilir.
+    const data = (typeof (response as any)?.json === "function"
+      ? await (response as any).json()
+      : response) as any;
 
     if (!data || !data.session) {
       return NextResponse.json(

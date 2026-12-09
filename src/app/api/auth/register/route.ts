@@ -227,7 +227,9 @@ export async function POST(req: NextRequest) {
       headers: Object.fromEntries(req.headers.entries()),
     } as any);
 
-    const signUpData = (await signUpResponse.json()) as any;
+    const signUpData = (typeof (signUpResponse as any)?.json === "function"
+      ? await (signUpResponse as any).json()
+      : signUpResponse) as any;
     if (!signUpData || !signUpData.user) {
       console.error("[auth register] Better Auth failed", {
         status: signUpResponse.status,
