@@ -95,7 +95,17 @@ export async function POST(req: NextRequest) {
 
     const signUpData = (await signUpResponse.json()) as any;
     if (!signUpData || !signUpData.user) {
-      return NextResponse.json({ error: "register_failed" }, { status: 400 });
+      console.error("[auth register] Better Auth failed", {
+        status: signUpResponse.status,
+        response: signUpData,
+      });
+      return NextResponse.json(
+        {
+          error: "register_failed",
+          details: signUpData?.message || signUpData?.error || null,
+        },
+        { status: signUpResponse.status || 400 },
+      );
     }
 
     const userId = signUpData.user.id;
@@ -134,7 +144,21 @@ export async function POST(req: NextRequest) {
         "BU 6 HANELI ÖZEL KODU (PIN) KOPYALAYIN VE GÜVENLI BİR YERE SAKLAYIN. Kodu kimseyle paylaşmayın. Pinizi unutursanız veya kaydederseniz hesap kurtarımı yalnızca yönetici ile mümkündür.",
     });
   } catch (e: any) {
-    console.error("[auth register]", e?.message || e);
-    return NextResponse.json({ error: "server_error" }, { status: 500 });
+    console.error("[auth register]", {
+      message: e?.message || String(e),
+      code: e?.code,
+      detail: e?.detail,
+      constraint: e?.constraint,
+      table: e?.table,
+      column: e?.column,
+    });
+    return NextResponse.json(
+      {
+        error: "server_error",
+        code: e?.code,
+        detail: e?.detail,
+      },
+      { status: 500 },
+    );
   }
 }
