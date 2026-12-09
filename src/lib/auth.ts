@@ -172,7 +172,7 @@ export async function updateUserPin(userId: string, pinKodu: string): Promise<bo
       updatedAt: new Date(),
     })
     .where(eq(users.id, userId));
-  return result.length > 0;
+  return result.rows.length > 0;
 }
 
 /** Geriye uyumluluk: eski createUser imzası. */

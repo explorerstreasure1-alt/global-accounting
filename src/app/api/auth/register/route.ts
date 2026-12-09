@@ -86,9 +86,9 @@ export async function POST(req: NextRequest) {
     // Better Auth ile e-posta + şifre kullanıcı oluştur (şifre bcrypt ile hash'lenir)
     const signUpResponse = await auth.api.signUpEmail({
       body: {
-        email: email.trim().toLowerCase(),
+        email: String(email).trim().toLowerCase(),
         password,
-        name: email.trim().split("@")[0],
+        name: String(email).trim().split("@")[0],
       },
       headers: Object.fromEntries(req.headers.entries()),
     } as any);

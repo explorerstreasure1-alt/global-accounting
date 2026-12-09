@@ -203,7 +203,7 @@ export async function getAuthContext(): Promise<AuthContext> {
     business: biz,
     canUse,
     trialLeft,
-    subscription,
+    subscription: sub!,
   } as AuthContext;
 }
 

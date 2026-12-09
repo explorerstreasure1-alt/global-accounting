@@ -95,6 +95,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "user-id-and-pin-required" }, { status: 400 });
     }
 
+    if (typeof targetUserId !== "string") {
+      return NextResponse.json({ error: "user-id-must-be-string" }, { status: 400 });
+    }
     if (typeof pinKodu !== "string" || pinKodu.trim().length !== 6) {
       return NextResponse.json({ error: "pin-must-be-6-chars" }, { status: 400 });
     }
@@ -134,13 +137,13 @@ export async function POST(req: NextRequest) {
 
     // Audit log
     await db.insert(adminAuditLog).values({
-      adminId: adminUserId,
+      adminId: String(adminUserId),
       adminEmail: me.email,
       action: "pin_manual_update",
       targetUserId,
       targetEmail: targetUser.email,
       details: `Yönetici tarafından PIN manuel güncellendi.`,
-      ip: ip || null,
+      ip: typeof ip === "string" ? ip : null,
     });
 
     return NextResponse.json({ ok: true, message: "pin-guncellendi" });

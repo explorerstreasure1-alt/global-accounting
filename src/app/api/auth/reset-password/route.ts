@@ -34,6 +34,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (typeof token !== "string") {
+      return NextResponse.json({ error: "token_must_be_string" }, { status: 400 });
+    }
+
     if (typeof yeniSifre !== "string" || yeniSifre.length < 6) {
       return NextResponse.json({ error: "sifre_cok_kisa" }, { status: 400 });
     }
