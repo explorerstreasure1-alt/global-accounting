@@ -201,7 +201,66 @@ CREATE TABLE IF NOT EXISTS verifications (
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 
--- 2. account_recovery_requests tablosu (audit + yönetici onayı)
+-- 4. Tenant işletme ve defter tabloları
+CREATE TABLE IF NOT EXISTS businesses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL DEFAULT 'My Tailor Shop', locale VARCHAR(10) NOT NULL DEFAULT 'en',
+  currency VARCHAR(10) NOT NULL DEFAULT 'USD', plan VARCHAR(20) NOT NULL DEFAULT 'free',
+  status VARCHAR(20) NOT NULL DEFAULT 'active', trial_ends_at TIMESTAMP NOT NULL DEFAULT NOW() + INTERVAL '7 days',
+  polar_customer_id VARCHAR(255), polar_subscription_id VARCHAR(255), polar_order_id VARCHAR(255),
+  subscription_ends_at TIMESTAMP, created_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS businesses_owner_idx ON businesses(owner_id);
+
+CREATE TABLE IF NOT EXISTS kayitlar (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  tarih DATE NOT NULL, aciklama TEXT NOT NULL, kategori VARCHAR(50) NOT NULL,
+  gelir NUMERIC(14,2) NOT NULL DEFAULT 0, gider NUMERIC(14,2) NOT NULL DEFAULT 0,
+  odeme_tipi VARCHAR(20) NOT NULL, kasa_etkisi NUMERIC(14,2) NOT NULL,
+  olusturma_zamani TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS kayitlar_business_idx ON kayitlar(business_id);
+
+CREATE TABLE IF NOT EXISTS ayarlar (
+  id INTEGER PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+  business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  isletme_adi VARCHAR(200) NOT NULL DEFAULT 'My Tailor Shop', kira_tutari NUMERIC(14,2) NOT NULL DEFAULT 0,
+  kira_periyodu INTEGER NOT NULL DEFAULT 6, aylik_kira_karsiligi NUMERIC(14,2) NOT NULL DEFAULT 0,
+  para_birimi VARCHAR(10) NOT NULL DEFAULT 'USD', kira_sonraki_tarih DATE,
+  acilis_bakiyesi NUMERIC(14,2) NOT NULL DEFAULT 0, ai_motor VARCHAR(20) NOT NULL DEFAULT 'otomatik',
+  ollama_model VARCHAR(100) NOT NULL DEFAULT 'gemma3:4b', whatsapp_alici VARCHAR(30) NOT NULL DEFAULT '',
+  whatsapp_isletme VARCHAR(30) NOT NULL DEFAULT '', wa_sablon_alindi TEXT NOT NULL DEFAULT '',
+  wa_sablon_hazir TEXT NOT NULL DEFAULT '', google_yorum_link TEXT NOT NULL DEFAULT '',
+  meslek VARCHAR(60) NOT NULL DEFAULT '', meslek_diger VARCHAR(300) NOT NULL DEFAULT '',
+  hizmet_secimi_acik BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ayarlar_business_uidx ON ayarlar(business_id);
+
+CREATE TABLE IF NOT EXISTS sohbet_mesajlari (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  rol VARCHAR(20) NOT NULL, icerik TEXT NOT NULL, olusturma_zamani TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS sohbet_business_idx ON sohbet_mesajlari(business_id);
+
+CREATE TABLE IF NOT EXISTS musteriler (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  ad TEXT NOT NULL DEFAULT '', soyad TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '',
+  "not" TEXT NOT NULL DEFAULT '', silindi_at TIMESTAMP, olusturma_zamani TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS musteriler_business_idx ON musteriler(business_id);
+
+CREATE TABLE IF NOT EXISTS ziyaretler (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(), business_id UUID NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  musteri_id UUID NOT NULL REFERENCES musteriler(id) ON DELETE CASCADE,
+  hizmet TEXT NOT NULL DEFAULT '', tutar NUMERIC(14,2) NOT NULL DEFAULT 0,
+  tarih DATE NOT NULL DEFAULT CURRENT_DATE, "not" TEXT NOT NULL DEFAULT '',
+  durum VARCHAR(20) NOT NULL DEFAULT 'hazirlaniyor', odenen NUMERIC(14,2),
+  olusturma_zamani TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS ziyaretler_business_idx ON ziyaretler(business_id);
+CREATE INDEX IF NOT EXISTS ziyaretler_musteri_idx ON ziyaretler(musteri_id);
+
+-- 5. account_recovery_requests tablosu (audit + yönetici onayı)
 CREATE TABLE IF NOT EXISTS account_recovery_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
