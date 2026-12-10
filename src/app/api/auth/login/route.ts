@@ -78,7 +78,6 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Log password check result without sensitive data.
       console.log("[auth login] password_check", {
         email: maskedEmail,
         userId: user.id,
@@ -113,7 +112,6 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Build Better Auth native request with original cookies so session binding works.
     const nativeRequest = new Request(
       new URL("/api/auth/sign-in/email", req.url),
       {
@@ -150,10 +148,9 @@ export async function POST(req: NextRequest) {
       ? { token: sessionToken, user: sessionUser }
       : null;
 
-    // Extract Set-Cookie headers from Next.js Response (works correctly now).
+    // Extract Set-Cookie headers from Next.js Response.
     const cookieHeaders: string[] = nativeResponse.headers.getSetCookie?.() ?? [];
 
-    // Log Better Auth session creation result and cookie presence (no values).
     console.log("[auth login] better_auth_response", {
       email: maskedEmail,
       sessionCreated: Boolean(session),
@@ -203,7 +200,6 @@ export async function POST(req: NextRequest) {
       ...manuallySetCookie,
     ];
 
-    // Log successful login result (user ID only, no sensitive data).
     console.log("[auth login] success", {
       email: maskedEmail,
       userId: sessionUser?.id,
