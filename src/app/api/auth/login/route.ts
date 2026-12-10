@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
 import { pool } from "@/db";
-import bcrypt from "bcryptjs";
-import { hashPassword, verifyPassword } from "better-auth/crypto";
+import { verifyStoredPassword } from "@/lib/auth/password";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +46,7 @@ export async function POST(req: NextRequest) {
       }
 
       const credential = await pool.query(
-        `SELECT id, password
+        `SELECT id, account_id, password
          FROM accounts
          WHERE user_id = $1 AND provider_id = 'credential'
          LIMIT 1`,
@@ -56,16 +55,15 @@ export async function POST(req: NextRequest) {
 
       let passwordMatches = false;
       if (credential.rows.length && credential.rows[0].password) {
-        passwordMatches = String(credential.rows[0].password).includes(":")
-          ? await verifyPassword({ hash: String(credential.rows[0].password), password: String(password) })
-          : false;
+        passwordMatches = await verifyStoredPassword({
+          hash: String(credential.rows[0].password),
+          password: String(password),
+        });
       } else if (user.password_hash) {
-        const legacyHash = String(user.password_hash);
-        passwordMatches = legacyHash.startsWith("$2")
-          ? await bcrypt.compare(String(password), legacyHash)
-          : legacyHash.includes(":")
-            ? await verifyPassword({ hash: legacyHash, password: String(password) })
-            : false;
+        passwordMatches = await verifyStoredPassword({
+          hash: String(user.password_hash),
+          password: String(password),
+        });
       }
 
       if (!passwordMatches) {
@@ -75,20 +73,21 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const betterAuthPassword = await hashPassword(String(password));
       if (credential.rows.length) {
-        await pool.query(
-          `UPDATE accounts
-           SET password = $1, account_id = $2, updated_at = NOW()
-           WHERE id = $3`,
-          [betterAuthPassword, user.id, credential.rows[0].id],
-        );
+        if (!credential.rows[0].password || credential.rows[0].account_id !== user.id) {
+          await pool.query(
+            `UPDATE accounts
+             SET password = COALESCE(password, $1), account_id = $2, updated_at = NOW()
+             WHERE id = $3`,
+            [user.password_hash, user.id, credential.rows[0].id],
+          );
+        }
       } else {
         await pool.query(
           `INSERT INTO accounts
            (id, account_id, provider_id, user_id, password, created_at, updated_at)
            VALUES (gen_random_uuid(), $1, 'credential', $1, $2, NOW(), NOW())`,
-          [user.id, betterAuthPassword],
+          [user.id, user.password_hash],
         );
       }
     }

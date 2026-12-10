@@ -10,6 +10,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { db } from "@/db";
+import { verifyStoredPassword } from "@/lib/auth/password";
 import {
   users,
   sessions,
@@ -60,6 +61,9 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    password: {
+      verify: verifyStoredPassword,
+    },
   },
   session: {
     expiresIn: 30 * 24 * 60 * 60,
