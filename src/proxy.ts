@@ -50,13 +50,17 @@ export async function proxy(req: NextRequest) {
 
   // Oturum kontrolu — hata olursa sayfaya gec, middleware cokmasin.
   let user: { id: string; email: string } | null = null;
+  let authError: string | null = null;
   try {
     const authUser = await getAuthUser();
     if (authUser) {
       user = { id: authUser.userId, email: authUser.email };
+    } else {
+      authError = "getAuthUser_returned_null";
     }
-  } catch {
-    // Auth okuma hatasi — sayfaya birak, orada zaten hata yakalama var.
+  } catch (e: any) {
+    // Auth okuma hatasi — sayfaya birak, middleware cokmasin.
+    authError = String(e?.message || e);
     user = null;
   }
 
@@ -71,6 +75,7 @@ export async function proxy(req: NextRequest) {
     hasIncomingCookies: incomingCookieNames.length > 0,
     incomingCookieNames,
     userFound: Boolean(user),
+    authError,
     isApp,
     isAuth,
     donguKoru,
@@ -84,7 +89,9 @@ export async function proxy(req: NextRequest) {
     return r;
   };
 
-  if (isApp && !user) {
+  // Sadece gerçekten oturum yoksa ve hata yoksa yönlendir.
+  // Auth hatası varsa sayfaya birak, sayfa kendi hatasini ele alsin.
+  if (isApp && !user && !authError) {
     const url = req.nextUrl.clone();
     url.pathname = "/giris";
     url.searchParams.set("next", urlPath);
