@@ -1,15 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useT } from "@/lib/i18n";
 import { GIZLI_NESEN_SECENEKLER } from "@/lib/types";
 import { I } from "@/components/ui-icon";
 
 export default function GirisPage() {
+  return (
+    <Suspense fallback={null}>
+      <GirisForm />
+    </Suspense>
+  );
+}
+
+function GirisForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { t, locale } = useT();
-  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">("register");
+  const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">(
+    searchParams.get("mode") === "forgot" ? "forgot" : "register",
+  );
+  const [resetToken, setResetToken] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | null>(null); // forgot sıralı adımları
 
   const [email, setEmail] = useState("");
@@ -113,6 +125,7 @@ export default function GirisPage() {
 
       if (mode === "reset") {
         // Sıralı doğrulama tamamlandıktan sonra yeni şifre
+        if (!resetToken) throw new Error("Doğrulama oturumu sona erdi. Güvenlik adımlarını yeniden tamamlayın.");
         if (!resetYeniSifre || resetYeniSifre.length < 6) throw new Error("Yeni şifre en az 6 karakter olmalıdır");
         if (resetYeniSifre !== resetYeniSifre2) throw new Error("Yeni şifreler eşleşmiyor");
         if (resetYeniSifre.includes(" ")) throw new Error("Yeni şifre boşluk içeremez");
@@ -121,17 +134,24 @@ export default function GirisPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            email: resetEmail.trim(),
-            anneAdiIlk3: resetAnne3.trim(),
-            nesne: resetNesne.trim(),
-            telefonSon4: resetTelSon4.trim(),
-            pinKodu: resetPin.trim(),
-            yeniSifre: resetYeniSifre,
+            token: resetToken,
+            newPassword: resetYeniSifre,
           }),
         });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || "şifre sıfırlama hatası");
+        if (!res.ok) {
+          if (["token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
+            setResetToken(null);
+            setMode("forgot");
+            setStep(null);
+          }
+          throw new Error(json.message || json.error || "Şifre sıfırlama başarısız oldu.");
+        }
         setBilgi("Şifreniz başarıyla sıfırlandı. Giriş yapabilirsiniz.");
+        setEmail(resetEmail.trim());
+        setResetToken(null);
+        setResetYeniSifre("");
+        setResetYeniSifre2("");
         setMode("login");
         setStep(null);
         return;
@@ -157,7 +177,7 @@ export default function GirisPage() {
   }
 
   // Sıralı şifre sıfırlama adım doğrulama (her adım sunucuya gitmeden önce lokal kontrol, son adımda reset-mode)
-  function ileriAdim() {
+  async function ileriAdim() {
     if (step === 1) {
       if (!resetAnne3.trim()) { setResetStepHata("Anne adının ilk 3 harfini giriniz"); return; }
       setStep(2);
@@ -172,9 +192,33 @@ export default function GirisPage() {
       setResetStepHata(null);
     } else if (step === 4) {
       if (!resetPin.trim() || resetPin.trim().length !== 6) { setResetStepHata("6 haneli PIN kodunu giriniz"); return; }
-      setMode("reset");
-      setStep(null);
       setResetStepHata(null);
+      setBusy(true);
+      try {
+        const res = await fetch("/api/auth/forgot-pin/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: resetEmail.trim(),
+            anneAdi: resetAnne3.trim(),
+            telefon: resetTelSon4.trim(),
+            gizliNesne: resetNesne.trim(),
+            pinKodu: resetPin.trim(),
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.message || json.error || "Güvenlik doğrulaması başarısız oldu.");
+        if (typeof json.token !== "string" || !json.token) {
+          throw new Error("Şifre yenileme yetkisi oluşturulamadı. Lütfen yeniden deneyin.");
+        }
+        setResetToken(json.token);
+        setMode("reset");
+        setStep(null);
+      } catch (err) {
+        setResetStepHata(err instanceof Error ? err.message : "Güvenlik doğrulaması başarısız oldu.");
+      } finally {
+        setBusy(false);
+      }
     }
   }
 
@@ -238,6 +282,7 @@ export default function GirisPage() {
           <input
             type="email"
             required
+            readOnly={mode === "reset"}
             value={mode === "forgot" || mode === "reset" ? resetEmail : email}
             onChange={(e) => {
               if (mode === "forgot" || mode === "reset") setResetEmail(e.target.value);
@@ -489,7 +534,7 @@ export default function GirisPage() {
                 </button>
               </div>
               <p className="mt-2 text-xs text-amber-700">
-                Bu PIN'i kimse ile paylaşmayınız ve kaydediniz. Unutursanız hesap kurtarımı yalnızca yönetici ile mümkündür.
+                Bu PIN&apos;i kimse ile paylaşmayınız ve kaydediniz. Unutursanız hesap kurtarımı yalnızca yönetici ile mümkündür.
               </p>
             </div>
           )}
