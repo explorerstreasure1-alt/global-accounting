@@ -19,9 +19,12 @@ function GirisForm() {
   const searchParams = useSearchParams();
   const { t, locale } = useT();
   const [mode, setMode] = useState<"login" | "register" | "forgot" | "reset">(
-    searchParams.get("mode") === "forgot" ? "forgot" : "register",
+    searchParams.get("mode") === "reset"
+      ? "reset"
+      : searchParams.get("mode") === "forgot"
+        ? "forgot"
+        : "register",
   );
-  const [resetToken, setResetToken] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3 | 4 | null>(null); // forgot sıralı adımları
 
   const [email, setEmail] = useState("");
@@ -125,7 +128,6 @@ function GirisForm() {
 
       if (mode === "reset") {
         // Sıralı doğrulama tamamlandıktan sonra yeni şifre
-        if (!resetToken) throw new Error("Doğrulama oturumu sona erdi. Güvenlik adımlarını yeniden tamamlayın.");
         if (!resetYeniSifre || resetYeniSifre.length < 6) throw new Error("Yeni şifre en az 6 karakter olmalıdır");
         if (resetYeniSifre !== resetYeniSifre2) throw new Error("Yeni şifreler eşleşmiyor");
         if (resetYeniSifre.includes(" ")) throw new Error("Yeni şifre boşluk içeremez");
@@ -133,27 +135,24 @@ function GirisForm() {
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            token: resetToken,
-            newPassword: resetYeniSifre,
-          }),
+          body: JSON.stringify({ newPassword: resetYeniSifre }),
         });
         const json = await res.json();
         if (!res.ok) {
-          if (["token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
-            setResetToken(null);
+          if (["token_ve_sifre_zorunlu", "token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
             setMode("forgot");
             setStep(null);
+            router.replace("/giris?mode=forgot");
           }
           throw new Error(json.message || json.error || "Şifre sıfırlama başarısız oldu.");
         }
         setBilgi("Şifreniz başarıyla sıfırlandı. Giriş yapabilirsiniz.");
-        setEmail(resetEmail.trim());
-        setResetToken(null);
+        setEmail(String(json.email || resetEmail).trim());
         setResetYeniSifre("");
         setResetYeniSifre2("");
         setMode("login");
         setStep(null);
+        router.replace("/giris?mode=login");
         return;
       }
 
@@ -208,12 +207,9 @@ function GirisForm() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || json.error || "Güvenlik doğrulaması başarısız oldu.");
-        if (typeof json.token !== "string" || !json.token) {
-          throw new Error("Şifre yenileme yetkisi oluşturulamadı. Lütfen yeniden deneyin.");
-        }
-        setResetToken(json.token);
         setMode("reset");
         setStep(null);
+        router.replace("/giris?mode=reset");
       } catch (err) {
         setResetStepHata(err instanceof Error ? err.message : "Güvenlik doğrulaması başarısız oldu.");
       } finally {
@@ -279,18 +275,23 @@ function GirisForm() {
 
         <form onSubmit={gonder} className="mt-4 grid gap-2">
           {/* E-posta (tüm modlarda) */}
-          <input
-            type="email"
-            required
-            readOnly={mode === "reset"}
-            value={mode === "forgot" || mode === "reset" ? resetEmail : email}
-            onChange={(e) => {
-              if (mode === "forgot" || mode === "reset") setResetEmail(e.target.value);
-              else setEmail(e.target.value);
-            }}
-            placeholder={t("giris_email") || "E-posta adresi"}
-            className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
-          />
+          {mode === "reset" ? (
+            <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-600">
+              {resetEmail || "Doğrulanmış hesabın şifresi yenilenecek."}
+            </p>
+          ) : (
+            <input
+              type="email"
+              required
+              value={mode === "forgot" ? resetEmail : email}
+              onChange={(e) => {
+                if (mode === "forgot") setResetEmail(e.target.value);
+                else setEmail(e.target.value);
+              }}
+              placeholder={t("giris_email") || "E-posta adresi"}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600"
+            />
+          )}
 
           {/* Kayıt ekstra alanları */}
           {mode === "register" ? (

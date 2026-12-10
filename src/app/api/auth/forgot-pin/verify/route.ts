@@ -137,13 +137,20 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(users.id, u.id));
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       ok: true,
       message: "Doğrulama başarılı. Yeni şifre girin.",
-      token: resetToken,
       expiresAt: resetExpires.toISOString(),
       userId: u.id,
     });
+    response.cookies.set("password-reset-token", resetToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/api/auth",
+      maxAge: 60 * 60,
+    });
+    return response;
   } catch (e: any) {
     console.error("[forgot-pin verify]", e?.message || e);
     return NextResponse.json({ error: "server_error" }, { status: 500 });

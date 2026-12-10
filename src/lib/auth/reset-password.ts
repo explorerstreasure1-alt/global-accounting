@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { accounts, sessions, users } from "@/db/schema";
 
 export type PasswordResetResult =
-  | { ok: true }
+  | { ok: true; email: string }
   | { ok: false; status: number; error: string };
 
 export async function resetPasswordWithToken(
@@ -17,6 +17,7 @@ export async function resetPasswordWithToken(
     const [user] = await tx
       .select({
         id: users.id,
+        email: users.email,
         passwordResetExpires: users.passwordResetExpires,
         passwordResetApproved: users.passwordResetApproved,
       })
@@ -98,6 +99,6 @@ export async function resetPasswordWithToken(
 
     await tx.delete(sessions).where(eq(sessions.userId, user.id));
 
-    return { ok: true };
+    return { ok: true, email: user.email };
   });
 }
