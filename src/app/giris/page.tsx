@@ -52,6 +52,9 @@ function GirisForm() {
   const [resetYeniSifre2, setResetYeniSifre2] = useState("");
   const [resetStepHata, setResetStepHata] = useState<string | null>(null);
   const [resetNeedsVerification, setResetNeedsVerification] = useState(false);
+  // PIN doğrulaması başarıyla tamamlandıktan sonra yeni şifre ekranına geçiş izni.
+  // Bu bayrak sadece istemci tarafında tutulur; gerçek token HttpOnly çerezdedir.
+  const [resetVerified, setResetVerified] = useState(false);
 
   // Üretilen PIN (kayıt sonrası gösterilir)
   const [gosterilenPin, setGosterilenPin] = useState<string | null>(null);
@@ -131,6 +134,7 @@ function GirisForm() {
 
       if (mode === "reset") {
         // Sıralı doğrulama tamamlandıktan sonra yeni şifre
+        if (!resetVerified) throw new Error("Doğrulama oturumu sona erdi. Güvenlik adımlarını yeniden tamamlayın.");
         if (!resetYeniSifre || resetYeniSifre.length < 6) throw new Error("Yeni şifre en az 6 karakter olmalıdır");
         if (resetYeniSifre !== resetYeniSifre2) throw new Error("Yeni şifreler eşleşmiyor");
         if (resetYeniSifre.includes(" ")) throw new Error("Yeni şifre boşluk içeremez");
@@ -154,6 +158,7 @@ function GirisForm() {
           if (typeof json.error === "string" && resetErrors[json.error]) {
             if (["token_ve_sifre_zorunlu", "token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
               setResetNeedsVerification(true);
+              setResetVerified(false);
             }
             throw new Error(`Şifre sıfırlama başarısız (HTTP ${res.status}): ${resetErrors[json.error]}`);
           }
@@ -164,6 +169,7 @@ function GirisForm() {
         setResetYeniSifre("");
         setResetYeniSifre2("");
         setResetNeedsVerification(false);
+        setResetVerified(false);
         setMode("login");
         setStep(null);
         router.replace("/giris?mode=login");
@@ -223,9 +229,12 @@ function GirisForm() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || json.error || "Güvenlik doğrulaması başarısız oldu.");
         setResetNeedsVerification(false);
+        setResetVerified(true);
         setMode("reset");
         setStep(null);
-        router.replace("/giris?mode=reset");
+        // router.replace("/giris?mode=reset") kaldırıldı: gezinme,
+        // koruma proxy'si üzerinden /giris?loop=1&next=/app yönlendirmesini
+        // tetiklemez ve kurtarma aşamasını bozmaz.
       } catch (err) {
         setResetStepHata(err instanceof Error ? err.message : "Güvenlik doğrulaması başarısız oldu.");
       } finally {
@@ -540,6 +549,7 @@ function GirisForm() {
                 setResetNeedsVerification(false);
                 setResetYeniSifre("");
                 setResetYeniSifre2("");
+                setResetVerified(false);
                 setHata(null);
                 setStep(null);
                 setMode("forgot");
