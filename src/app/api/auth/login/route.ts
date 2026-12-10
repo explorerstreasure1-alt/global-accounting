@@ -5,7 +5,7 @@ import { verifyStoredPassword } from "@/lib/auth/password";
 
 export const dynamic = "force-dynamic";
 
-/** E-postayı loglama için maskeler (hassas veri sızdırmamak için). */
+/** Mask email for logging (prevent sensitive data leak). */
 function maskEmail(email: string): string {
   const at = email.indexOf("@");
   if (at <= 1) return "***";
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     const normalizedEmail = String(email).trim().toLowerCase();
     const maskedEmail = maskEmail(normalizedEmail);
 
-    // Eski users.password_hash kayıtlarını zarar vermeden Better Auth credential'a köprüle.
+    // Link legacy users.password_hash records to Better Auth credential without damage.
     if (pool) {
       const legacyUser = await pool.query(
         `SELECT id, password_hash
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // Parola doğrulama sonucu hassas veri içermeyen şekilde loglanır.
+      // Log password check result without sensitive data.
       console.log("[auth login] password_check", {
         email: maskedEmail,
         userId: user.id,
@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
 
     const nativeResponse = await auth.handler(nativeRequest);
 
-    // Better Auth sürümlerde Response veya doğrudan JSON nesnesi döndürebilir.
+    // Better Auth versions may return Response or plain JSON object.
     const data = (typeof (nativeResponse as any)?.json === "function"
       ? await (nativeResponse as any).json()
       : nativeResponse) as any;
@@ -141,7 +141,7 @@ export async function POST(req: NextRequest) {
       ? nativeResponse.headers.getSetCookie?.().length ?? 0
       : 0;
 
-    // Better Auth session oluşturma sonucu ve cookie varlığı loglanır (değer olmadan).
+    // Log Better Auth session creation result and cookie presence (no values).
     console.log("[auth login] better_auth_response", {
       email: maskedEmail,
       sessionCreated: Boolean(session),
@@ -165,9 +165,9 @@ export async function POST(req: NextRequest) {
       session,
     });
 
-    // Better Auth'tan gelen Set-Cookie başlıklarını yanıta aktar.
-    // Bazı Better Auth sürümleri Response yerine düz nesne döndürebilir;
-    // iki durumu da kapsamak için her iki yolu da deniyoruz.
+    // Forward Set-Cookie headers from Better Auth response.
+    // Some Better Auth versions return plain object instead of Response;
+    // both cases are covered.
     let cookieHeaders: string[] = [];
     if (nativeResponse instanceof Response) {
       cookieHeaders = nativeResponse.headers.getSetCookie?.() ?? [];
@@ -185,18 +185,37 @@ export async function POST(req: NextRequest) {
       result.headers.append("set-cookie", cookieHeader);
     }
 
-    // Aktarılan çerez isimlerini (değerleri olmadan) logla.
-    const forwardedCookieNames = cookieHeaders.map((h) => {
-      const m = h.match(/^([^=]+)=/);
-      return m ? m[1] : "unknown";
-    });
+    // Fallback: If Better Auth Response did not forward Set-Cookie header
+    // but session token exists, manually set the session cookie so the
+    // browser can store it and middleware can read it on /app requests.
+    if (cookieHeaders.length === 0 && session?.token) {
+      const isProd = process.env.NODE_ENV === "production";
+      const securePrefix = isProd ? "__Secure-" : "";
+      const cookieName = `${securePrefix}better-auth.session_token`;
+      const maxAge = 30 * 24 * 60 * 60; // 30 days (Better Auth session expiresIn)
+      const cookieValue = `${cookieName}=${session.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isProd ? "; Secure" : ""}`;
+      result.headers.append("set-cookie", cookieValue);
+    }
 
-    // Başarılı giriş sonucu loglanır (kullanıcı ID'si hariç hassas veri yok).
+    // Log all cookie names set (forwarded + manual), without values.
+    const manuallySetCookie = cookieHeaders.length === 0 && session?.token
+      ? [`${process.env.NODE_ENV === "production" ? "__Secure-" : ""}better-auth.session_token`]
+      : [];
+    const forwardedCookieNames = [
+      ...cookieHeaders.map((h) => {
+        const m = h.match(/^([^=]+)=/);
+        return m ? m[1] : "unknown";
+      }),
+      ...manuallySetCookie,
+    ];
+
+    // Log successful login result (user ID only, no sensitive data).
     console.log("[auth login] success", {
       email: maskedEmail,
       userId: session.user?.id,
-      cookiesForwarded: cookieHeaders.length,
+      cookiesForwarded: cookieHeaders.length + manuallySetCookie.length,
       forwardedCookieNames,
+      cookieManuallySet: manuallySetCookie.length > 0,
     });
 
     return result;
