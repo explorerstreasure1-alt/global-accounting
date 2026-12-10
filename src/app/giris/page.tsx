@@ -179,12 +179,13 @@ function GirisForm() {
       // login
       const res = await fetch("/api/auth/login", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       });
       if (!res.ok) {
         const json = await res.json();
-        throw new Error(json.error || "giriş hatası");
+        throw new Error(json.error || "Giriş başarısız oldu. E-posta veya şifre hatalı.");
       }
       router.replace(nextPath());
       router.refresh();
