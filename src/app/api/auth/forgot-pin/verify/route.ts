@@ -17,7 +17,61 @@ const ILETISIM = {
     "3 kez yanlış girdiğiniz için şifre yenileme kilitlendi. Lütfen yöneticiyle iletişime geçin: WhatsApp +905522678192 veya E-posta tanergulbass5@gmail.com",
 };
 
+const PG_ERROR_FIELDS = ["code", "message", "detail", "constraint", "table", "column"] as const;
+
+function safeErrorText(value: unknown, sensitiveValues: string[]): string | undefined {
+  if (typeof value !== "string") return undefined;
+
+  let text = value.slice(0, 2000);
+  for (const sensitiveValue of sensitiveValues) {
+    if (sensitiveValue.length < 2 || sensitiveValue.length > 512) continue;
+    const escaped = sensitiveValue.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    text = text.replace(new RegExp(escaped, "gi"), "[REDACTED]");
+  }
+
+  return text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[REDACTED_EMAIL]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, "[REDACTED_ID]")
+    .replace(/\b\d{6,}\b/g, "[REDACTED_NUMBER]")
+    .replace(/\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}/g, "[REDACTED_HASH]")
+    .replace(/\b[0-9a-f]{64,}\b/gi, "[REDACTED_TOKEN]")
+    .replace(/\bparams?\s*:[\s\S]*$/i, "params: [REDACTED]")
+    .slice(0, 1000);
+}
+
+function safePostgresError(error: unknown, sensitiveValues: string[]) {
+  const chain: Record<string, string>[] = [];
+  const visited = new Set<object>();
+  let current: unknown = error;
+
+  for (let depth = 0; depth < 3 && current; depth += 1) {
+    if (typeof current !== "object") {
+      const message = safeErrorText(String(current), sensitiveValues);
+      if (message) chain.push({ message });
+      break;
+    }
+    if (visited.has(current)) break;
+    visited.add(current);
+
+    const errorRecord = current as Record<string, unknown>;
+    const safeFields: Record<string, string> = {};
+    for (const field of PG_ERROR_FIELDS) {
+      const safeValue = safeErrorText(errorRecord[field], sensitiveValues);
+      if (safeValue) safeFields[field] = safeValue;
+    }
+    if (Object.keys(safeFields).length) chain.push(safeFields);
+
+    current = errorRecord.cause;
+  }
+
+  return {
+    error: chain[0] ?? { message: "Database error details unavailable" },
+    cause: chain.slice(1),
+  };
+}
+
 export async function POST(req: NextRequest) {
+  const sensitiveValues: string[] = [];
   try {
     if (!db) {
       return NextResponse.json({ error: "veritabani-yok" }, { status: 500 });
@@ -30,6 +84,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
     }
     const { email, anneAdi, telefon, gizliNesne, pinKodu } = body;
+    for (const value of Object.values(body)) {
+      if (typeof value === "string") sensitiveValues.push(value);
+    }
 
     if (!email || !anneAdi || !telefon || !gizliNesne || !pinKodu) {
       return NextResponse.json(
@@ -55,6 +112,7 @@ export async function POST(req: NextRequest) {
     }
 
     const u = user[0];
+    sensitiveValues.push(u.id, u.email);
 
     // Kilit kontrolü
     const lockedUntil = u.recoveryLockedUntil
@@ -126,6 +184,7 @@ export async function POST(req: NextRequest) {
 
     // Şifre sıfırlama token'ı üret (1 saat geçerli)
     const resetToken = crypto.randomBytes(32).toString("hex");
+    sensitiveValues.push(resetToken);
     const resetExpires = new Date(Date.now() + 60 * 60 * 1000);
 
     await db
@@ -151,8 +210,11 @@ export async function POST(req: NextRequest) {
       maxAge: 60 * 60,
     });
     return response;
-  } catch (e: any) {
-    console.error("[forgot-pin verify]", e?.message || e);
+  } catch (error) {
+    console.error(
+      "[forgot-pin verify]",
+      JSON.stringify(safePostgresError(error, sensitiveValues)),
+    );
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 }
