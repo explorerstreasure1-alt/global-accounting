@@ -23,6 +23,8 @@ function GirisForm() {
       ? "reset"
       : searchParams.get("mode") === "forgot"
         ? "forgot"
+        : searchParams.get("mode") === "login"
+          ? "login"
         : "register",
   );
   const [step, setStep] = useState<1 | 2 | 3 | 4 | null>(null); // forgot sıralı adımları
@@ -49,6 +51,7 @@ function GirisForm() {
   const [resetYeniSifre, setResetYeniSifre] = useState("");
   const [resetYeniSifre2, setResetYeniSifre2] = useState("");
   const [resetStepHata, setResetStepHata] = useState<string | null>(null);
+  const [resetNeedsVerification, setResetNeedsVerification] = useState(false);
 
   // Üretilen PIN (kayıt sonrası gösterilir)
   const [gosterilenPin, setGosterilenPin] = useState<string | null>(null);
@@ -134,22 +137,33 @@ function GirisForm() {
 
         const res = await fetch("/api/auth/reset-password", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ newPassword: resetYeniSifre }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => ({}));
         if (!res.ok) {
-          if (["token_ve_sifre_zorunlu", "token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
-            setMode("forgot");
-            setStep(null);
-            router.replace("/giris?mode=forgot");
+          const resetErrors: Record<string, string> = {
+            token_ve_sifre_zorunlu: "Reset doğrulama bilgisi bulunamadı. Güvenlik adımlarını yeniden tamamlayın.",
+            token_gecersiz: "Reset doğrulaması geçersiz veya daha önce kullanılmış.",
+            token_suresi_doldu: "Reset doğrulama süresi dolmuş. Güvenlik adımlarını yeniden tamamlayın.",
+            onay_gerekli: "Hesap kurtarma onayı bulunamadı. Güvenlik adımlarını yeniden tamamlayın.",
+            veritabani_yok: "Şifre hizmeti şu anda veritabanına bağlanamıyor.",
+            server_error: "Şifre güncellenirken sunucu hatası oluştu. Bilgileriniz değiştirilmedi; lütfen tekrar deneyin.",
+          };
+          if (typeof json.error === "string" && resetErrors[json.error]) {
+            if (["token_ve_sifre_zorunlu", "token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
+              setResetNeedsVerification(true);
+            }
+            throw new Error(`Şifre sıfırlama başarısız (HTTP ${res.status}): ${resetErrors[json.error]}`);
           }
-          throw new Error(json.message || json.error || "Şifre sıfırlama başarısız oldu.");
+          throw new Error(`Şifre sıfırlama başarısız (HTTP ${res.status}): ${json.message || json.error || "Lütfen tekrar deneyin."}`);
         }
         setBilgi("Şifreniz başarıyla sıfırlandı. Giriş yapabilirsiniz.");
         setEmail(String(json.email || resetEmail).trim());
         setResetYeniSifre("");
         setResetYeniSifre2("");
+        setResetNeedsVerification(false);
         setMode("login");
         setStep(null);
         router.replace("/giris?mode=login");
@@ -196,6 +210,7 @@ function GirisForm() {
       try {
         const res = await fetch("/api/auth/forgot-pin/verify", {
           method: "POST",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: resetEmail.trim(),
@@ -207,6 +222,7 @@ function GirisForm() {
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || json.error || "Güvenlik doğrulaması başarısız oldu.");
+        setResetNeedsVerification(false);
         setMode("reset");
         setStep(null);
         router.replace("/giris?mode=reset");
@@ -517,6 +533,23 @@ function GirisForm() {
           )}
 
           {hata ? <p className="text-xs text-rose-700">{hata}</p> : null}
+          {mode === "reset" && resetNeedsVerification ? (
+            <button
+              type="button"
+              onClick={() => {
+                setResetNeedsVerification(false);
+                setResetYeniSifre("");
+                setResetYeniSifre2("");
+                setHata(null);
+                setStep(null);
+                setMode("forgot");
+                router.replace("/giris?mode=forgot");
+              }}
+              className="text-left text-xs font-semibold text-teal-700 underline"
+            >
+              Güvenlik doğrulamasını yeniden başlat
+            </button>
+          ) : null}
           {bilgi ? <p className="rounded-xl bg-teal-50 px-3 py-2 text-xs text-teal-900 ring-1 ring-teal-200">{bilgi}</p> : null}
 
           {/* Kayıt sonrası PIN gösterimi */}
