@@ -165,21 +165,31 @@ export async function POST(req: NextRequest) {
       session,
     });
 
+    // Better Auth'tan gelen Set-Cookie başlıklarını yanıta aktar.
+    // Bazı Better Auth sürümleri Response yerine düz nesne döndürebilir;
+    // iki durumu da kapsamak için her iki yolu da deniyoruz.
+    let cookieHeaders: string[] = [];
     if (nativeResponse instanceof Response) {
-      for (const cookieHeader of nativeResponse.headers.getSetCookie?.() ?? []) {
-        result.headers.append("set-cookie", cookieHeader);
+      cookieHeaders = nativeResponse.headers.getSetCookie?.() ?? [];
+    } else if (nativeResponse && typeof nativeResponse === "object") {
+      const headers = (nativeResponse as any).headers;
+      if (headers && typeof headers.getSetCookie === "function") {
+        cookieHeaders = headers.getSetCookie() ?? [];
+      } else if (headers && typeof headers.get === "function") {
+        const raw = headers.get("set-cookie");
+        if (raw) cookieHeaders = Array.isArray(raw) ? raw : [raw];
       }
-      const nativeCookie = nativeResponse.headers.get("set-cookie");
-      if (nativeCookie && !nativeResponse.headers.getSetCookie?.().length) {
-        result.headers.append("set-cookie", nativeCookie);
-      }
+    }
+
+    for (const cookieHeader of cookieHeaders) {
+      result.headers.append("set-cookie", cookieHeader);
     }
 
     // Başarılı giriş sonucu loglanır (kullanıcı ID'si hariç hassas veri yok).
     console.log("[auth login] success", {
       email: maskedEmail,
       userId: session.user?.id,
-      cookiesForwarded: setCookieCount,
+      cookiesForwarded: cookieHeaders.length,
     });
 
     return result;
