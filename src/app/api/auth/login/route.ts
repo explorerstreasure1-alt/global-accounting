@@ -5,15 +5,22 @@ import { verifyStoredPassword } from "@/lib/auth/password";
 
 export const dynamic = "force-dynamic";
 
+/** E-postayı loglama için maskeler (hassas veri sızdırmamak için). */
+function maskEmail(email: string): string {
+  const at = email.indexOf("@");
+  if (at <= 1) return "***";
+  return email[0] + "***@" + email.slice(at + 1);
+}
+
 export async function POST(req: NextRequest) {
+  let body: { email?: unknown; password?: unknown } | undefined;
   try {
-    let body: { email?: unknown; password?: unknown };
     try {
       body = await req.json();
     } catch {
       return NextResponse.json({ error: "Geçersiz JSON" }, { status: 400 });
     }
-    const { email, password } = body;
+    const { email, password } = body ?? {};
 
     if (!email || !password) {
       return NextResponse.json(
@@ -23,6 +30,7 @@ export async function POST(req: NextRequest) {
     }
 
     const normalizedEmail = String(email).trim().toLowerCase();
+    const maskedEmail = maskEmail(normalizedEmail);
 
     // Eski users.password_hash kayıtlarını zarar vermeden Better Auth credential'a köprüle.
     if (pool) {
@@ -39,6 +47,7 @@ export async function POST(req: NextRequest) {
         | undefined;
 
       if (!user) {
+        console.log("[auth login] user_not_found", { email: maskedEmail });
         return NextResponse.json(
           { error: "invalid_credentials" },
           { status: 401 },
@@ -65,6 +74,15 @@ export async function POST(req: NextRequest) {
           password: String(password),
         });
       }
+
+      // Parola doğrulama sonucu hassas veri içermeyen şekilde loglanır.
+      console.log("[auth login] password_check", {
+        email: maskedEmail,
+        userId: user.id,
+        passwordMatch: passwordMatches,
+        hasCredential: credential.rows.length > 0,
+        hasPasswordHash: Boolean(user.password_hash),
+      });
 
       if (!passwordMatches) {
         return NextResponse.json(
@@ -119,6 +137,18 @@ export async function POST(req: NextRequest) {
         ? { token: data.token, user: data.user }
         : null);
 
+    const setCookieCount = nativeResponse instanceof Response
+      ? nativeResponse.headers.getSetCookie?.().length ?? 0
+      : 0;
+
+    // Better Auth session oluşturma sonucu ve cookie varlığı loglanır (değer olmadan).
+    console.log("[auth login] better_auth_response", {
+      email: maskedEmail,
+      sessionCreated: Boolean(session),
+      hasSetCookie: setCookieCount > 0,
+      setCookieCount,
+    });
+
     if (!session) {
       if (nativeResponse instanceof Response) {
         return nativeResponse;
@@ -145,6 +175,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Başarılı giriş sonucu loglanır (kullanıcı ID'si hariç hassas veri yok).
+    console.log("[auth login] success", {
+      email: maskedEmail,
+      userId: session.user?.id,
+      cookiesForwarded: setCookieCount,
+    });
+
     return result;
   } catch (e: any) {
     const message = [
@@ -163,13 +200,19 @@ export async function POST(req: NextRequest) {
       || message.includes("invalid_credentials")
       || message.includes("user not found")
     ) {
+      console.log("[auth login] invalid_credentials", {
+        email: maskEmail(String(body?.email ?? "")),
+      });
       return NextResponse.json(
         { error: "invalid_credentials" },
         { status: 401 },
       );
     }
 
-    console.error("[auth login]", e?.message || e);
+    console.error("[auth login] server_error", {
+      email: maskEmail(String(body?.email ?? "")),
+      error: String(e?.message || e),
+    });
     return NextResponse.json({ error: "server_error" }, { status: 500 });
   }
 }
