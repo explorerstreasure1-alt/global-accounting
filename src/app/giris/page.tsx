@@ -149,7 +149,7 @@ function GirisForm() {
             token_suresi_doldu: "Reset doğrulama süresi dolmuş. Güvenlik adımlarını yeniden tamamlayın.",
             onay_gerekli: "Hesap kurtarma onayı bulunamadı. Güvenlik adımlarını yeniden tamamlayın.",
             veritabani_yok: "Şifre hizmeti şu anda veritabanına bağlanamıyor.",
-            server_error: "Şifre güncellenirken sunucu hatası oluştu. Bilgileriniz değiştirilmedi; lütfen tekrar deneyin.",
+            server_error: "Şifre güncellenirken sunucu hatası oluştu. Lütfen biraz sonra tekrar deneyin.",
           };
           if (typeof json.error === "string" && resetErrors[json.error]) {
             if (["token_ve_sifre_zorunlu", "token_gecersiz", "token_suresi_doldu", "onay_gerekli"].includes(json.error)) {
