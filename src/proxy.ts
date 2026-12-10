@@ -48,7 +48,17 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const user = await getAuthUser();
+  // Oturum kontrolu — hata olursa sayfaya gec, middleware cokmasin.
+  let user: { id: string; email: string } | null = null;
+  try {
+    const authUser = await getAuthUser();
+    if (authUser) {
+      user = { id: authUser.userId, email: authUser.email };
+    }
+  } catch {
+    // Auth okuma hatasi — sayfaya birak, orada zaten hata yakalama var.
+    user = null;
+  }
 
   const isApp = urlPath === "/app" || urlPath.startsWith("/app/");
   const isAuth = urlPath === "/giris" || urlPath.startsWith("/giris");

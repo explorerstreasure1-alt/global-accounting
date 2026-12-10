@@ -4,6 +4,7 @@ import { db, hasDatabase } from "@/db";
 import { subscriptions, businesses, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { isDatabaseConfigured } from "./database-env";
+import type { Session } from "./auth/better-auth";
 
 export type Business = {
   id: string;
@@ -124,7 +125,13 @@ export function daysLeft(sub: StoredSubscription): number {
 
 /** Sunucu tarafı: JWT çerezi + işletme + abonelik durumu. */
 export async function getAuthContext(): Promise<AuthContext> {
-  const session = await getSession();
+  // Oturum okuma hatasi durumunda yerel moda dus, sayfayi bozma.
+  let session: Session | null = null;
+  try {
+    session = await getSession();
+  } catch {
+    session = null;
+  }
 
   if (!session) {
     const sub: StoredSubscription = {
