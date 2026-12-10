@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "@/lib/auth/better-auth";
+import { toNextJsHandler } from "better-auth/next-js";
 import { pool } from "@/db";
 import { verifyStoredPassword } from "@/lib/auth/password";
 
@@ -11,6 +12,8 @@ function maskEmail(email: string): string {
   if (at <= 1) return "***";
   return email[0] + "***@" + email.slice(at + 1);
 }
+
+const betterAuthHandler = toNextJsHandler(auth.handler);
 
 export async function POST(req: NextRequest) {
   let body: { email?: unknown; password?: unknown } | undefined;
@@ -110,6 +113,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Build Better Auth native request with original cookies so session binding works.
     const nativeRequest = new Request(
       new URL("/api/auth/sign-in/email", req.url),
       {
@@ -125,22 +129,16 @@ export async function POST(req: NextRequest) {
       },
     );
 
-    const nativeResponse = await auth.handler(nativeRequest);
+    // Use toNextJsHandler so the response is a proper Next.js Response
+    // with working headers.getSetCookie() — not an H3 response object.
+    const nativeResponse = await betterAuthHandler.POST(nativeRequest);
 
-    // Better Auth's auth.handler() returns an H3 response object when called
-    // directly (not via toNextJsHandler). H3 responses don't have .json();
-    // the JSON body is in the .body property. Handle both cases.
-    let data: any;
-    if (typeof nativeResponse?.json === "function") {
+    // Read response JSON body.
+    let data: any = null;
+    try {
       data = await nativeResponse.json();
-    } else if (nativeResponse?.body !== undefined) {
-      const bodyStr =
-        typeof nativeResponse.body === "string"
-          ? nativeResponse.body
-          : Buffer.from(nativeResponse.body as any).toString();
-      data = JSON.parse(bodyStr);
-    } else {
-      data = nativeResponse;
+    } catch {
+      data = null;
     }
 
     // Better Auth sign-in/email returns { token, user, redirect, url }
@@ -152,55 +150,28 @@ export async function POST(req: NextRequest) {
       ? { token: sessionToken, user: sessionUser }
       : null;
 
-    // Extract Set-Cookie headers from Better Auth response.
-    // Handle: standard Response, H3 Response (headers object), plain object.
-    let cookieHeaders: string[] = [];
-    if (nativeResponse instanceof Response) {
-      cookieHeaders = nativeResponse.headers.getSetCookie?.() ?? [];
-    } else if (nativeResponse && typeof nativeResponse === "object") {
-      const headers = (nativeResponse as any).headers;
-      if (headers && typeof headers.getSetCookie === "function") {
-        cookieHeaders = headers.getSetCookie() ?? [];
-      } else if (headers && typeof headers.get === "function") {
-        const raw = headers.get("set-cookie");
-        if (raw) {
-          cookieHeaders = Array.isArray(raw)
-            ? raw
-            : String(raw).split(/,\s*(?=[^=]+=)/);
-        }
-      } else if (headers && typeof headers === "object") {
-        // H3 headers are a plain object
-        const raw = headers["set-cookie"];
-        if (raw) cookieHeaders = Array.isArray(raw) ? raw : [raw];
-      }
-    }
+    // Extract Set-Cookie headers from Next.js Response (works correctly now).
+    const cookieHeaders: string[] = nativeResponse.headers.getSetCookie?.() ?? [];
 
-    // Also try to extract session token from Set-Cookie header value
-    // if response body didn't include it.
-    let tokenFromCookie: string | null = null;
-    if (!sessionToken && cookieHeaders.length > 0) {
-      const cookieName = process.env.NODE_ENV === "production"
-        ? "__Secure-better-auth.session_token"
-        : "better-auth.session_token";
-      for (const ch of cookieHeaders) {
-        const m = ch.match(
-          new RegExp(
-            `${cookieName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}=([^;]+)`,
-          ),
-        );
-        if (m) {
-          tokenFromCookie = m[1];
-          break;
-        }
-      }
-    }
+    // Log Better Auth session creation result and cookie presence (no values).
+    console.log("[auth login] better_auth_response", {
+      email: maskedEmail,
+      sessionCreated: Boolean(session),
+      hasSetCookie: cookieHeaders.length > 0,
+      setCookieCount: cookieHeaders.length,
+    });
 
-    const finalToken = sessionToken ?? tokenFromCookie;
+    if (!session) {
+      return NextResponse.json(
+        { error: "invalid_credentials" },
+        { status: 401 },
+      );
+    }
 
     const result = NextResponse.json({
       ok: true,
       user: sessionUser,
-      session: session ? { token: sessionToken, user: sessionUser } : null,
+      session: { token: sessionToken, user: sessionUser },
     });
 
     // Forward all Set-Cookie headers from Better Auth response.
@@ -211,17 +182,17 @@ export async function POST(req: NextRequest) {
     // Fallback: If no Set-Cookie was forwarded but we have a session token,
     // manually set the session cookie so the browser can store it and
     // middleware can read it on /app requests.
-    if (cookieHeaders.length === 0 && finalToken) {
+    if (cookieHeaders.length === 0 && sessionToken) {
       const isProd = process.env.NODE_ENV === "production";
       const securePrefix = isProd ? "__Secure-" : "";
       const cookieName = `${securePrefix}better-auth.session_token`;
       const maxAge = 30 * 24 * 60 * 60; // 30 days
-      const cookieValue = `${cookieName}=${finalToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isProd ? "; Secure" : ""}`;
+      const cookieValue = `${cookieName}=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${isProd ? "; Secure" : ""}`;
       result.headers.append("set-cookie", cookieValue);
     }
 
     // Log all cookie names set (forwarded + manual), without values.
-    const manuallySetCookie = cookieHeaders.length === 0 && finalToken
+    const manuallySetCookie = cookieHeaders.length === 0 && sessionToken
       ? [`${process.env.NODE_ENV === "production" ? "__Secure-" : ""}better-auth.session_token`]
       : [];
     const forwardedCookieNames = [
@@ -239,7 +210,6 @@ export async function POST(req: NextRequest) {
       cookiesForwarded: cookieHeaders.length + manuallySetCookie.length,
       forwardedCookieNames,
       cookieManuallySet: manuallySetCookie.length > 0,
-      tokenFromCookie: Boolean(tokenFromCookie),
     });
 
     return result;
