@@ -185,11 +185,18 @@ export async function POST(req: NextRequest) {
       result.headers.append("set-cookie", cookieHeader);
     }
 
+    // Aktarılan çerez isimlerini (değerleri olmadan) logla.
+    const forwardedCookieNames = cookieHeaders.map((h) => {
+      const m = h.match(/^([^=]+)=/);
+      return m ? m[1] : "unknown";
+    });
+
     // Başarılı giriş sonucu loglanır (kullanıcı ID'si hariç hassas veri yok).
     console.log("[auth login] success", {
       email: maskedEmail,
       userId: session.user?.id,
       cookiesForwarded: cookieHeaders.length,
+      forwardedCookieNames,
     });
 
     return result;

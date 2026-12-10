@@ -54,6 +54,18 @@ export async function proxy(req: NextRequest) {
   const isAuth = urlPath === "/giris" || urlPath.startsWith("/giris");
   const donguKoru = req.nextUrl.searchParams.get("loop") === "1";
 
+  // Oturum tanılama: cookie ve session durumu (hassas veri yok)
+  const incomingCookieNames = req.cookies.getAll().map((c) => c.name);
+  console.log("[proxy] session_check", {
+    path: urlPath,
+    hasIncomingCookies: incomingCookieNames.length > 0,
+    incomingCookieNames,
+    userFound: Boolean(user),
+    isApp,
+    isAuth,
+    donguKoru,
+  });
+
   const res = NextResponse.next();
 
   const yonlendir = (hedef: string) => {
