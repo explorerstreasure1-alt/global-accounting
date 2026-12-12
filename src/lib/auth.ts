@@ -134,11 +134,17 @@ export async function kayitOl(
   eposta: string,
   sifre: string,
   adSoyad?: string,
-): Promise<{ ok: true; kullanici: KullaniciGorunum } | { ok: false; hata: string }> {
+  telefon?: string,
+  anneAdi?: string,
+  gizliNesne?: string,
+): Promise<{ ok: true; kullanici: KullaniciGorunum; recoveryPin: string } | { ok: false; hata: string }> {
   const e = eposta.trim().toLowerCase();
   if (!e || !sifre || sifre.length < 6) {
     return { ok: false, hata: "E-posta ve en az 6 karakterlik şifre gerekli." };
   }
+
+  // 6 haneli recovery PIN üretilir
+  const recoveryPin = Array.from({ length: 6 }, () => Math.floor(Math.random() * 10)).join("");
 
   if (hasDatabase && db) {
     const mevcut = await db.select().from(kullanicilar).where(eq(kullanicilar.eposta, e)).limit(1);
@@ -149,6 +155,7 @@ export async function kayitOl(
     return {
       ok: true,
       kullanici: { id, eposta: e, adSoyad: adSoyad || null, olusturmaZamani: now.toISOString(), sonGiris: null },
+      recoveryPin,
     };
   }
 
@@ -166,10 +173,25 @@ export async function kayitOl(
   if (list.some((u) => u.eposta === e)) return { ok: false, hata: "Bu e-posta zaten kayıtlı." };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const yeni = { id, eposta: e, sifreHash: sifreHashle(sifre), adSoyad: adSoyad || null, olusturmaZamani: now, sonGiris: null };
+  const yeni = {
+    id,
+    eposta: e,
+    sifreHash: sifreHashle(sifre),
+    adSoyad: adSoyad || null,
+    telefon: telefon || null,
+    anneAdi: anneAdi || null,
+    gizliNesne: gizliNesne || null,
+    recoveryPin,
+    olusturmaZamani: now,
+    sonGiris: null,
+  };
   list.push(yeni);
   await fs.writeFile(dosya, JSON.stringify(list, null, 2), "utf-8");
-  return { ok: true, kullanici: { id: yeni.id, eposta: yeni.eposta, adSoyad: yeni.adSoyad ?? null, olusturmaZamani: yeni.olusturmaZamani, sonGiris: yeni.sonGiris ?? null } };
+  return {
+    ok: true,
+    kullanici: { id: yeni.id, eposta: yeni.eposta, adSoyad: yeni.adSoyad ?? null, olusturmaZamani: yeni.olusturmaZamani, sonGiris: yeni.sonGiris ?? null },
+    recoveryPin,
+  };
 }
 
 /** Giriş yap. Başarılıysa oturum oluşturur ve token döner. */
