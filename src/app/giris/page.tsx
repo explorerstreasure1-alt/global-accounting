@@ -22,41 +22,35 @@ export default function GirisPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
 
-  // Arka planCanvas animasyonu: hareketli dijital sayılar
+  // Arka plan: hareketli dijital finansal sayılar (eski tasarımın ruhu)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d")!;
-    let width = canvas.width = window.innerWidth;
-    let height = canvas.height = window.innerHeight;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
 
     const sayilar = [
-      "00128", "00452", "12.450", "00391", "202612",
-      "0874", "3301", "77209", "145", "99881",
-      "25000", "0307", "8810", "4125", "6004",
+      "250.00", "-€320.50", "+4.800", "+€1,250.00", "-€750",
+      "00128", "00452", "202612", "0874", "3301",
+      "77209", "145", "99881", "25000", "0307",
+      "+€2,140", "00391", "%18", "8.270", "-€96.20",
     ];
 
-    const renkler = [
-      "rgba(96, 165, 250, 0.06)",   // elektrik mavi
-      "rgba(34, 211, 238, 0.05)",   // turkuaz
-      "rgba(245, 158, 11, 0.05)",   // altın
-      "rgba(16, 185, 129, 0.04)",   // yeşil
-      "rgba(139, 92, 246, 0.04)",   // mor
-    ];
-
-    const adet = window.innerWidth < 768 ? 18 : 32;
+    const adet = window.innerWidth < 768 ? 22 : 40;
     const nesneler = Array.from({ length: adet }, () => ({
       metin: sayilar[Math.floor(Math.random() * sayilar.length)],
       x: Math.random() * width,
       y: Math.random() * height,
-      boyut: Math.random() * 24 + 12,
-      renk: renkler[Math.floor(Math.random() * renkler.length)],
-      hiz: Math.random() * 0.3 + 0.1,
+      boyut: Math.random() * 20 + 14,
+      hiz: Math.random() * 0.4 + 0.1,
       yon: Math.random() > 0.5 ? 1 : -1,
-      opaklikHiz: Math.random() * 0.0015 + 0.0005,
+      opaklikHiz: Math.random() * 0.0012 + 0.0004,
       opaklikYon: Math.random() > 0.5 ? 1 : -1,
-      mevcutOpaklik: Math.random() * 0.5 + 0.1,
-      egim: (Math.random() - 0.5) * 20,
+      mevcutOpaklik: Math.random() * 0.4 + 0.05,
+      egim: (Math.random() - 0.5) * 25,
     }));
 
     function ciz() {
@@ -68,16 +62,13 @@ export default function GirisPage() {
         n.y += n.hiz * n.yon;
         n.mevcutOpaklik += n.opaklikHiz * n.opaklikYon;
 
-        if (n.y < -60) n.y = height + 60;
-        if (n.y > height + 60) n.y = -60;
+        if (n.y < -50) n.y = height + 50;
+        if (n.y > height + 50) n.y = -50;
         if (n.mevcutOpaklik <= 0) { n.opaklikYon = 1; n.mevcutOpaklik = 0; }
-        if (n.mevcutOpaklik >= 0.6) { n.opaklikYon = -1; n.mevcutOpaklik = 0.6; }
+        if (n.mevcutOpaklik >= 0.45) { n.opaklikYon = -1; n.mevcutOpaklik = 0.45; }
 
         ctx.font = `bold ${n.boyut}px ui-sans-serif, system-ui, sans-serif`;
-        ctx.fillStyle = n.renk.replace(/[\d.]+\)$/, (m) => {
-          const mevcut = parseFloat(m.match(/[\d.]+/)?.[0] ?? "0.1");
-          return m.replace(/[\d.]+\)$/, `${Math.max(0, Math.min(1, mevcut * n.mevcutOpaklik / 0.5))})`);
-        });
+        ctx.fillStyle = `rgba(148, 163, 184, ${n.mevcutOpaklik})`;
 
         ctx.save();
         ctx.translate(n.x, n.y);
@@ -152,42 +143,41 @@ export default function GirisPage() {
   }
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-slate-950">
-      {/* Arka plan: hareketli dijital sayılar */}
+    <div className="relative min-h-screen w-full overflow-hidden bg-white">
+      {/* Arka canvas: hareketli sayılar */}
       <canvas
         ref={canvasRef}
         className="absolute inset-0 w-full h-full -z-10"
         style={{ pointerEvents: "none" }}
       />
 
-      {/* Hafif grid overlay */}
-      <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)1px,transparent1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)1px,transparent1px)] bg-[size:48px_48px] pointer-events-none" />
+      {/* Hassas grid overlay */}
+      <div className="absolute inset-0 -z-10 bg-[linear-gradient(to_right,rgba(15,23,42,0.03)1px,transparent1px),linear-gradient(to_bottom,rgba(15,23,42,0.03)1px,transparent1px)] bg-[size:40px_40px] pointer-events-none" />
 
-      {/* Merkez kart */}
       <main className="relative z-10 flex min-h-screen items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-[480px]">
+        <div className="w-full max-w-[500px]">
           {/* Kart */}
-          <div className="relative rounded-[22px] bg-white/6 border border-white/12 p-7 shadow-[0_25px_50px_-15px_rgba(0,0,0,0.5)] backdrop-blur-md">
-            {/* Hafif parıltı */}
-            <div className="absolute -top-1 -left-1 w-[200px] h-[200px] rounded-full bg-cyan-500/10 blur-[100px] -z-10" />
-            <div className="absolute -bottom-1 -right-1 w-[200px] h-[200px] bg-rose-500/10 blur-[100px] -z-10" />
+          <div className="relative rounded-[24px] bg-white border border-slate-200 p-8 shadow-[0_20px_40px_-10px_rgba(15,23,42,0.12)]">
+            {/* Üst parıltı */}
+            <div className="absolute -top-1 -left-1 w-[180px] h-[180px] rounded-full bg-blue-500/10 blur-[90px] -z-10" />
+            <div className="absolute -bottom-1 -right-1 w-[180px] h-[180px] rounded-full bg-indigo-500/10 blur-[90px] -z-10" />
 
-            <div className="text-center mb-8">
+            <div className="text-center mb-9">
               <div className="flex items-center justify-center gap-2 mb-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold shadow-lg shadow-cyan-500/20">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center text-white font-bold shadow-lg shadow-blue-500/25">
                   S
                 </div>
                 <div className="text-left">
-                  <h2 className="text-xl font-bold text-white tracking-tight">ShopLedger</h2>
-                  <p className="text-xs text-slate-400 font-medium">İşletme Yönetim Yazılımı</p>
+                  <h2 className="text-xl font-bold text-slate-900 tracking-tight">ShopLedger</h2>
+                  <p className="text-xs text-slate-500 font-medium uppercase tracking-wider">Global · Muhasebe Defteri</p>
                 </div>
               </div>
-              <h3 className="mt-3 text-[20px] font-semibold text-white">
+              <h3 className="mt-4 text-[24px] font-bold text-slate-900">
                 {mode === "register" ? "Hesap Oluştur" : "Giriş Yap"}
               </h3>
-              <p className="mt-1.5 text-sm text-slate-400">
+              <p className="mt-2 text-sm text-slate-500">
                 {mode === "register"
-                  ? "İşletmenizin tüm kayıtlarını tek bir yerde tutmaya başlayın."
+                  ? "İşletmenizin tüm gelir ve gider kayıtlarını tek bir güvenli yerde tutmaya başlayın."
                   : "Hesabınıza giriş yaparak defterinize erişin."}
               </p>
             </div>
@@ -197,67 +187,67 @@ export default function GirisPage() {
                 <>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Ad Soyad</label>
+                      <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Ad Soyad</label>
                       <input
                         type="text"
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Ahmet Yılmaz"
-                        className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500"
+                        className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400"
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Telefon</label>
+                      <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Telefon</label>
                       <input
                         type="tel"
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="+90 555 123 45 67"
-                        className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500"
+                        className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400"
                       />
                     </div>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Anne Adı</label>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Anne Adı</label>
                     <input
                       type="text"
                       required
                       value={motherName}
                       onChange={(e) => setMotherName(e.target.value)}
                       placeholder="Ayşe Yılmaz"
-                      className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500"
+                      className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Gizli Nesne / Simge</label>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Gizli Nesne / Simge</label>
                     <input
                       type="text"
                       required
                       value={secretItem}
                       onChange={(e) => setSecretItem(e.target.value)}
                       placeholder="Örn. kırmızı kalem"
-                      className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500"
+                      className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400"
                     />
-                    <p className="text-[10px] text-slate-500">Hesap kurtarmada size yardımcı olacak gizli bir kelime girin.</p>
+                    <p className="text-[10px] text-slate-400">Hesap kurtarmada size yardımcı olacak gizli bir kelime girin.</p>
                   </div>
                 </>
               ) : null}
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">E-posta</label>
+                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">E-posta</label>
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="you@company.com"
-                  className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500"
+                  className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[11px] font-medium text-slate-400 uppercase tracking-wider">Şifre</label>
+                <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Şifre</label>
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
@@ -266,12 +256,12 @@ export default function GirisPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••"
-                    className="rounded-lg bg-white/5 border border-white/10 px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400/50 placeholder:text-slate-500 pr-10"
+                    className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 placeholder:text-slate-400 pr-10"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-white transition"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-700 transition"
                     aria-label="Şifreyi göster/gizle"
                   >
                     {showPassword ? "Gizle" : "Göster"}
@@ -281,19 +271,19 @@ export default function GirisPage() {
 
               {mode === "login" && (
                 <div className="flex items-center justify-between text-xs">
-                  <label className="flex items-center gap-2 cursor-pointer select-none text-slate-300">
+                  <label className="flex items-center gap-2 cursor-pointer select-none text-slate-600">
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={() => setRememberMe(!rememberMe)}
-                      className="rounded border-white/30 text-cyan-500 focus:ring-cyan-500 bg-white/5"
+                      className="rounded border-slate-300 text-blue-500 focus:ring-blue-500 bg-white"
                     />
                     <span>Beni hatırla</span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setBilgi("Şifre sıfırlama bağlantısı e-posta adresinize gönderildi.")}
-                    className="text-cyan-400 hover:text-cyan-300 underline"
+                    className="text-blue-600 hover:text-blue-700 underline"
                   >
                     Şifremi unuttum
                   </button>
@@ -303,7 +293,7 @@ export default function GirisPage() {
               <button
                 type="submit"
                 disabled={busy}
-                className="w-full rounded-lg bg-gradient-to-r from-cyan-500 to-blue-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-cyan-500/25 disabled:opacity-50 disabled:cursor-not-allowed hover:from-cyan-400 hover:to-blue-500 transition"
+                className="w-full rounded-lg bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-800 transition"
               >
                 {busy ? (
                   <span className="flex items-center justify-center gap-2">
@@ -314,11 +304,11 @@ export default function GirisPage() {
               </button>
             </form>
 
-            <div className="mt-7">
+            <div className="mt-8">
               <button
                 type="button"
                 onClick={() => { setMode(mode === "login" ? "register" : "login"); setHata(null); setBilgi(null); }}
-                className="w-full text-center text-[11px] text-slate-400 hover:text-white underline"
+                className="w-full text-center text-[11px] text-slate-500 hover:text-slate-900 underline"
               >
                 {mode === "login"
                   ? "Henüz hesabınız yok mu? Ücretsiz kayıt olun"
@@ -326,37 +316,36 @@ export default function GirisPage() {
               </button>
             </div>
 
-            {/* Hata / bilgi mesajları */}
             {hata && (
-              <div className="mt-4 p-3 rounded-lg bg-rose-900/30 border border-rose-500/40 text-[11px] text-rose-200">
+              <div className="mt-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700">
                 ⚠️ {hata}
               </div>
             )}
             {bilgi && (
-              <div className="mt-4 p-3 rounded-lg bg-emerald-900/30 border border-emerald-500/40 text-[11px] text-emerald-200">
+              <div className="mt-4 p-3 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-700">
                 ℹ️ {bilgi}
               </div>
             )}
           </div>
 
-          {/* Alt bölü: güven ve imza */}
-          <div className="mt-10 flex flex-col items-center gap-2 text-[10px] text-slate-500">
+          {/* Alt güven ve imza alanı */}
+          <div className="mt-12 flex flex-col items-center gap-2 text-[10px] text-slate-400">
             <span className="flex items-center gap-1.5">
-              <span className="w-1 h-1 rounded-full bg-cyan-500/60" />
+              <span className="w-1 h-1 rounded-full bg-blue-500/60" />
               Güvenli hesap erişimi
             </span>
-            <span className="w-px h-3 bg-white/10" />
+            <span className="w-px h-3 bg-slate-200" />
             <span className="flex items-center gap-1.5">
-              <span className="w-1 h-1 rounded-full bg-cyan-500/60" />
+              <span className="w-1 h-1 rounded-full bg-blue-500/60" />
               İşletme verileriniz şifreli saklanır
             </span>
-            <span className="w-px h-3 bg-white/10" />
+            <span className="w-px h-3 bg-slate-200" />
             <span className="flex items-center gap-1.5">
-              <span className="w-1 h-1 rounded-full bg-cyan-500/60" />
+              <span className="w-1 h-1 rounded-full bg-blue-500/60" />
               24/7 erişim koruması
             </span>
           </div>
-          <p className="mt-4 text-[10px] text-slate-600">
+          <p className="mt-5 text-[10px] text-slate-400">
             © {new Date().getFullYear()} ShopLedger — Tüm hakları saklıdır.
           </p>
         </div>
