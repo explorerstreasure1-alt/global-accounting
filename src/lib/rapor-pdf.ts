@@ -272,6 +272,46 @@ export async function raporPdfUret(
     y += 5.5;
   }
 
+  // Giderler ayrı tablosu (giderDus false ise göster)
+  if (!rapor.giderDus && rapor.kayitlar.some(k => k.gider > 0)) {
+    y = yeniSayfaGerekirse(doc, y, 14);
+    doc.setFont("arial", "bold");
+    doc.setFontSize(12);
+    doc.setTextColor(...INK);
+    doc.text("Giderler (Net dışındaki)", SOL, y);
+    y += 6;
+    const gidertabloBaslik = () => tabloBasligi(doc, y, [
+      { x: SOL, yazi: "TARİH" },
+      { x: SOL + 24, yazi: "AÇIKLAMA" },
+      { x: SOL + 108, yazi: "KATEGORİ" },
+      { x: SOL + 186, yazi: "TUTAR" },
+    ]);
+    gidertabloBaslik();
+    y += 5;
+    doc.setFont("arial", "normal");
+    doc.setFontSize(9);
+    const giderSatirlari = [...rapor.kayitlar].filter(k => k.gider > 0).sort((a, b) => a.tarih.localeCompare(b.tarih));
+    for (const k of giderSatirlari) {
+      y = yeniSayfaGerekirse(doc, y, 5);
+      if (y === 16) {
+        gidertabloBaslik();
+        y += 5;
+        doc.setFont("arial", "normal");
+        doc.setFontSize(9);
+      }
+      doc.setTextColor(...SOLUK);
+      doc.text(fd(k.tarih), SOL, y);
+      doc.setTextColor(...INK);
+      const aciklama = k.aciklama.length > 42 ? `${k.aciklama.slice(0, 41)}…` : k.aciklama;
+      doc.text(aciklama, SOL + 24, y);
+      doc.text(k.kategori, SOL + 108, y);
+      doc.setFont("arial", "bold");
+      doc.text(fm(k.gider, false), SOL + 186, y, { align: "right" });
+      doc.setFont("arial", "normal");
+      y += 5.6;
+    }
+  }
+
   // Altbilgi + sayfa numaraları
   const sayfaSayisi = doc.getNumberOfPages();
   const simdi = new Date().toLocaleString(intl);

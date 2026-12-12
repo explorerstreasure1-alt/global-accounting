@@ -1,24 +1,28 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Ayarlar, ChatAction, InitData, Kayit, KayitGirdi, RaporOzet, SohbetMesaji, Uyari } from "@/lib/types";
+import type { Ayarlar, ChatAction, Gider, HizmetFiyat, InitData, Kayit, KayitGirdi, Kullanici, RaporOzet, SohbetMesaji, Uyari } from "@/lib/types";
 import { formatMoneyLocale, formatMoneySignedLocale, formatDate, monthLabel, toISODate, getMonthNames } from "@/lib/format";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { buildRapor, computeUyarilar, monthRange } from "@/lib/reports";
 import { NotebookPanel, TotalsStrip } from "./NotebookPanel";
+import { GiderPanel } from "./GiderPanel";
+import { EhrPanel } from "./EhrPanel";
 import { AiPanel } from "./AiPanel";
 import { ReportModal, SettingsModal, TelefonModal } from "./ReportModals";
 import { TakvimPanel } from "./TakvimPanel";
 
-type Tab = "defter" | "asistan";
+type Tab = "defter" | "giderler";
 
-export function LedgerApp({ initial }: { initial: InitData }) {
+export function LedgerApp({ initial, kullanici }: { initial: InitData; kullanici: Kullanici }) {
   const { t, locale, intl, currency } = useLanguage();
   const now = new Date();
   const fm = (v: number) => formatMoneyLocale(v, intl, currency);
   const monthNames = getMonthNames(intl);
   const [kayitlar, setKayitlar] = useState<Kayit[]>(initial.kayitlar);
+  const [giderler, setGiderler] = useState<Gider[]>([]);
+  const [hizmetler, setHizmetler] = useState<HizmetFiyat[]>(initial.hizmetler ?? []);
   const [ayarlar, setAyarlar] = useState<Ayarlar>(initial.ayarlar);
   const [mesajlar, setMesajlar] = useState<SohbetMesaji[]>(initial.mesajlar);
   const [year, setYear] = useState(now.getFullYear());
@@ -38,9 +42,23 @@ export function LedgerApp({ initial }: { initial: InitData }) {
   const [toast, setToast] = useState<string | null>(null);
   const [takvimOpen, setTakvimOpen] = useState(false);
   const [yazilacakTarih, setYazilacakTarih] = useState<string | null>(null);
+  const [giderleriDahilEt, setGiderleriDahilEt] = useState(true);
+  const [giderleriAySonundanCikar, setGiderleriAySonundanCikar] = useState(false);
   const [hafizaMod, setHafizaMod] = useState<string>("dosya");
   const [groqAktif, setGroqAktif] = useState<boolean>(false);
+  const [hesapMenuOpen, setHesapMenuOpen] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("/api/giderler")
+      .then((r) => r.json())
+      .then((j) => setGiderler((j as { giderler: Gider[] }).giderler ?? []))
+      .catch(() => undefined);
+    fetch("/api/hizmetler")
+      .then((r) => r.json())
+      .then((j) => setHizmetler((j as { hizmetler: HizmetFiyat[] }).hizmetler ?? []))
+      .catch(() => undefined);
+  }, []);
 
   // Hafıza + Groq durumu (üstte rozet)
   useEffect(() => {
@@ -71,23 +89,40 @@ export function LedgerApp({ initial }: { initial: InitData }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const uyarilar: Uyari[] = useMemo(() => computeUyarilar(kayitlar, ayarlar), [kayitlar, ayarlar]);
-  const zRapor: RaporOzet = useMemo(() => buildRapor(kayitlar, ayarlar, zBas, zBit), [kayitlar, ayarlar, zBas, zBit]);
-  const ayRapor: RaporOzet = useMemo(() => buildRapor(kayitlar, ayarlar, ayBas, ayBit), [kayitlar, ayarlar, ayBas, ayBit]);
+  const raporKayitlar: Kayit[] = useMemo(() => {
+    if (!giderleriDahilEt) return kayitlar;
+    const ek: Kayit[] = giderler.map((g) => ({
+      id: g.id,
+      tarih: g.tarih,
+      aciklama: g.aciklama,
+      kategori: g.kategori as Kayit["kategori"],
+      gelir: 0,
+      gider: g.tutar,
+      odemeTipi: g.odemeTipi,
+      kasaEtkisi: -g.tutar,
+      olusturmaZamani: g.olusturmaZamani,
+      kullaniciId: g.kullaniciId,
+    }));
+    return [...kayitlar, ...ek];
+  }, [kayitlar, giderler, giderleriDahilEt]);
+
+  const uyarilar: Uyari[] = useMemo(() => computeUyarilar(raporKayitlar, ayarlar), [raporKayitlar, ayarlar]);
+  const zRapor: RaporOzet = useMemo(() => buildRapor(raporKayitlar, ayarlar, zBas, zBit, { giderDus: !giderleriAySonundanCikar }), [raporKayitlar, ayarlar, zBas, zBit, giderleriAySonundanCikar]);
+  const ayRapor: RaporOzet = useMemo(() => buildRapor(raporKayitlar, ayarlar, ayBas, ayBit, { giderDus: !giderleriAySonundanCikar }), [raporKayitlar, ayarlar, ayBas, ayBit, giderleriAySonundanCikar]);
   const gunRapor: RaporOzet = useMemo(
-    () => buildRapor(kayitlar, ayarlar, gunTarih, gunTarih),
-    [kayitlar, ayarlar, gunTarih],
+    () => buildRapor(raporKayitlar, ayarlar, gunTarih, gunTarih, { giderDus: !giderleriAySonundanCikar }),
+    [raporKayitlar, ayarlar, gunTarih, giderleriAySonundanCikar],
   );
 
   const donem = useMemo(() => {
     const prefix = `${year}-${String(month).padStart(2, "0")}`;
-    const rows = kayitlar.filter((k) => k.tarih.startsWith(prefix));
+    const rows = raporKayitlar.filter((k) => k.tarih.startsWith(prefix));
     return {
       gelir: rows.reduce((s, k) => s + k.gelir, 0),
       gider: rows.reduce((s, k) => s + k.gider, 0),
       adet: rows.length,
     };
-  }, [kayitlar, year, month]);
+  }, [raporKayitlar, year, month]);
 
   function applyData(data: InitData) {
     setKayitlar(data.kayitlar);
@@ -155,6 +190,101 @@ export function LedgerApp({ initial }: { initial: InitData }) {
   }
 
   /** TÜM veriyi sıfırla: kayıtlar + açılış bakiyesi + kira + sohbet */
+  async function tazeleGiderler() {
+    try {
+      const res = await fetch("/api/giderler");
+      if (!res.ok) return false;
+      const json = (await res.json()) as { giderler: Gider[] };
+      setGiderler(json.giderler ?? []);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function addGider(input: { tarih: string; aciklama: string; kategori: any; tutar: number; odemeTipi: any }) {
+    try {
+      const res = await fetch("/api/giderler", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      if (!res.ok) throw new Error("gider");
+      const json = (await res.json()) as { gider: Gider };
+      setGiderler((prev) => [...prev, json.gider].sort((a, b) => a.tarih.localeCompare(b.tarih)));
+      setToast(t("toast_rowAdded"));
+    } catch {
+      setToast(t("toast_saveFailed"));
+    }
+  }
+
+  async function updateGider(id: string, patch: any) {
+    try {
+      const res = await fetch(`/api/giderler/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) throw new Error("guncelle");
+      const json = (await res.json()) as { gider: Gider };
+      setGiderler((prev) => prev.map((g) => (g.id === id ? json.gider : g)));
+      setToast(t("toast_updated"));
+    } catch {
+      setToast(t("toast_updateFailed"));
+      void tazeleGiderler();
+    }
+  }
+
+  async function deleteGider(id: string) {
+    try {
+      const res = await fetch(`/api/giderler/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("sil");
+      const ok = await tazeleGiderler();
+      setToast(ok ? t("toast_deleted") : t("toast_deleteRefresh"));
+    } catch {
+      setToast(t("toast_deleteFailed"));
+      void tazeleGiderler();
+    }
+  }
+
+  async function addHizmetForDay(input: { tarih: string; aciklama: string; tutar: number; odemeTipi: "Nakit" | "Kart" | "Havale" }) {
+    // First add as hizmet fiyat if not exists
+    const existing = hizmetler.find(h => h.ad.toLowerCase() === input.aciklama.toLowerCase());
+    if (!existing) {
+      try {
+        const res = await fetch("/api/hizmetler", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ad: input.aciklama, fiyat: input.tutar }),
+        });
+        if (res.ok) {
+          const json = (await res.json()) as { hizmet: HizmetFiyat };
+          setHizmetler((prev) => [...prev, json.hizmet]);
+        }
+      } catch {
+        // ignore
+      }
+    }
+    // Then add as gider record for the day
+    await addGider({
+      tarih: input.tarih,
+      aciklama: input.aciklama,
+      kategori: "Hizmet",
+      tutar: input.tutar,
+      odemeTipi: input.odemeTipi,
+    });
+  }
+
+  async function deleteHizmet(id: string) {
+    try {
+      const res = await fetch(`/api/hizmetler/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("sil");
+      setHizmetler((prev) => prev.filter(h => h.id !== id));
+    } catch {
+      // ignore
+    }
+  }
+
   async function sifirlaHepsi() {
     try {
       const res = await fetch("/api/sifirla", { method: "POST" });
@@ -183,20 +313,21 @@ export function LedgerApp({ initial }: { initial: InitData }) {
     setToast(t("toast_settingsSaved"));
   }
 
-  async function sendChat(message: string) {
+  async function sendChat(message: string, files?: string[]) {
     setChatBusy(true);
     const optimistic: SohbetMesaji = {
       id: `tmp-${Date.now()}`,
       rol: "user",
-      icerik: message,
+      icerik: message || (files?.length ? `📎 ${files.length} dosya` : "📎 Defter fotoğrafı/faturası"),
       olusturmaZamani: new Date().toISOString(),
+      kullaniciId: kullanici.id,
     };
     setMesajlar((prev) => [...prev, optimistic]);
     try {
       const res = await fetch("/api/sohbet", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, locale, currency }),
+        body: JSON.stringify({ message, files, locale, currency }),
       });
       const json = (await res.json()) as { reply: string; data: InitData; action?: ChatAction };
       applyData(json.data);
@@ -209,7 +340,8 @@ export function LedgerApp({ initial }: { initial: InitData }) {
           rol: "assistant",
           icerik: t("toast_chatError"),
           olusturmaZamani: new Date().toISOString(),
-        },
+          kullaniciId: kullanici.id,
+        } as SohbetMesaji,
       ]);
     } finally {
       setChatBusy(false);
@@ -223,7 +355,7 @@ export function LedgerApp({ initial }: { initial: InitData }) {
     else if (action.type === "download_backup") yedekAl();
     else if (action.type === "download_excel") downloadExcel(action.tip, action.baslangic, action.bitis);
     else if (action.type === "print_page") window.print();
-    else if (action.type === "open_tab") setTab(action.tab);
+    else if (action.type === "open_tab" && (action.tab === "defter" || action.tab === "giderler")) setTab(action.tab);
     else if (action.type === "navigate_month") gitAy(action.year, action.month);
     else if (action.type === "navigate_date") {
       const [targetYear, targetMonth] = action.date.split("-").map(Number);
@@ -265,7 +397,7 @@ export function LedgerApp({ initial }: { initial: InitData }) {
   }
 
   function downloadExcel(tip: string, baslangic: string, bitis: string) {
-    window.location.href = `/api/export?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}&locale=${locale}&currency=${currency}`;
+    window.location.href = `/api/export?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}&locale=${locale}&currency=${currency}&giderDus=${!giderleriAySonundanCikar}`;
     setToast(t("toast_excelDownloading"));
   }
 
@@ -306,6 +438,20 @@ export function LedgerApp({ initial }: { initial: InitData }) {
   function yedekAl() {
     window.location.href = "/api/hafiza?indir=1";
     setToast(t("toast_backupDownloading"));
+  }
+
+  async function cikisYap() {
+    try {
+      const res = await fetch("/api/auth/cikis", { method: "POST" });
+      if (res.ok) {
+        // localStorage temizle
+        try { localStorage.removeItem("mgroq-defter-backup"); } catch { /* ignore */ }
+        // Sayfayı yenile → middleware/redirect giriş sayfasına gidecek
+        window.location.href = "/giris";
+      }
+    } catch {
+      window.location.href = "/giris";
+    }
   }
 
   async function yedekYukle(file: File) {
@@ -370,16 +516,14 @@ export function LedgerApp({ initial }: { initial: InitData }) {
           </div>
           <div className="hidden items-center gap-1 xl:flex">
             <span
-              className={`rounded-full px-2 py-1 text-[10px] uppercase tracking-wider ${
-                hafizaMod === "postgres" ? "bg-sky-400/20 text-sky-100" : "bg-emerald-400/20 text-emerald-100"
-              }`}
+              className={`rounded-full px-2 py-1 text-[10px] uppercase tracking-wider ${hafizaMod === "postgres" ? "bg-sky-400/20 text-sky-100" : "bg-emerald-400/20 text-emerald-100"
+                }`}
             >
               💾 {hafizaMod === "postgres" ? t("memoryDb") : t("memoryPermanent")}
             </span>
             <span
-              className={`rounded-full px-2 py-1 text-[10px] uppercase tracking-wider ${
-                groqAktif ? "bg-teal-400/20 text-teal-100" : "bg-amber-400/20 text-amber-100"
-              }`}
+              className={`rounded-full px-2 py-1 text-[10px] uppercase tracking-wider ${groqAktif ? "bg-teal-400/20 text-teal-100" : "bg-amber-400/20 text-amber-100"
+                }`}
             >
               {groqAktif ? `🤖 ${t("groqOn")}` : `🤖 ${t("groqLocal")}`}
             </span>
@@ -390,9 +534,50 @@ export function LedgerApp({ initial }: { initial: InitData }) {
             <HeaderStat label={t("expense")} value={fm(donem.gider)} />
             <HeaderStat label={t("net")} value={fm(donem.gelir - donem.gider)} />
             <HeaderStat label={t("monthlyRent")} value={fm(ayarlar.aylikKiraKarsiligi)} />
+
+            <div className="relative ml-2">
+              <button
+                onClick={() => setHesapMenuOpen(!hesapMenuOpen)}
+                className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs text-amber-100 hover:bg-white/20 transition"
+                aria-label="Hesap menüsü"
+              >
+                <span className="h-8 w-8 rounded-full bg-amber-400/20 flex items-center justify-center text-xs font-bold text-amber-900 border border-amber-300/40">
+                  {kullanici.eposta.charAt(0).toUpperCase()}
+                </span>
+                <span className="text-xs font-medium text-amber-100 hidden sm:inline">{kullanici.eposta}</span>
+                <span className="ml-1 text-amber-400">▾</span>
+              </button>
+              {hesapMenuOpen && (
+                <div className="absolute right-0 mt-2 w-56 rounded-xl bg-black/80 border border-white/10 p-2 shadow-2xl z-50 text-sm backdrop-blur-md">
+                  <div className="flex items-center gap-2 px-3 py-2 text-amber-100 border-b border-white/10 mb-2">
+                    <span className="h-9 w-9 rounded-full bg-amber-400/20 flex items-center justify-center text-[14px] font-bold text-amber-900 border border-amber-300/40">
+                      {kullanici.eposta.charAt(0).toUpperCase()}
+                    </span>
+                    <div>
+                      <div className="text-xs font-bold text-amber-300">{kullanici.eposta}</div>
+                      {kullanici.adSoyad ? <div className="text-[11px] text-amber-400/80">{kullanici.adSoyad}</div> : null}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => { setHesapMenuOpen(false); void cikisYap(); }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-white/10 hover:text-white transition"
+                  >
+                    🚪 Oturumu Kapat
+                  </button>
+                  <button
+                    onClick={() => { setHesapMenuOpen(false); setSettingsOpen(true); }}
+                    className="w-full text-left px-3 py-2 rounded-lg text-xs text-slate-300 hover:bg-white/10 hover:text-white transition"
+                  >
+                    ⚙️ Hesap Ayarları
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap gap-1">
+            <ToolBtn onClick={() => setTab("giderler")}>Giderler</ToolBtn>
+            <ToolBtn onClick={() => setTab("defter")}>Defter</ToolBtn>
             <ToolBtn onClick={() => setTakvimOpen(true)}>📅 {t("calendar")}</ToolBtn>
             <ToolBtn onClick={() => setGunOpen(true)}>🌙 {t("dayEnd")}</ToolBtn>
             <ToolBtn onClick={() => setAyOpen(true)}>📅 {t("monthEnd")}</ToolBtn>
@@ -427,7 +612,7 @@ export function LedgerApp({ initial }: { initial: InitData }) {
           />
         </header>
 
-        <div className="no-print mb-3 lg:hidden">
+        <div className="no-print mb-3">
           <div className="grid grid-cols-2 gap-2 rounded-[20px] bg-black/20 p-1 text-amber-50">
             <button
               onClick={() => setTab("defter")}
@@ -436,16 +621,16 @@ export function LedgerApp({ initial }: { initial: InitData }) {
               {t("defterTab")}
             </button>
             <button
-              onClick={() => setTab("asistan")}
-              className={`rounded-2xl py-2 text-sm ${tab === "asistan" ? "bg-teal-200 text-slate-900" : ""}`}
+              onClick={() => setTab("giderler")}
+              className={`rounded-2xl py-2 text-sm ${tab === "giderler" ? "bg-amber-100 text-slate-900" : ""}`}
             >
-              {t("asistanTab")}
+              Giderler
             </button>
           </div>
         </div>
 
         <div className="mb-3 no-print">
-          <TotalsStrip kayitlar={kayitlar} ayarlar={ayarlar} year={year} month={month} />
+          <TotalsStrip kayitlar={raporKayitlar} ayarlar={ayarlar} year={year} month={month} />
         </div>
 
         <div className="mb-3 no-print grid gap-2 rounded-2xl bg-black/20 p-3 text-amber-50 md:grid-cols-[1fr_1fr_1fr_auto]">
@@ -467,20 +652,32 @@ export function LedgerApp({ initial }: { initial: InitData }) {
         </div>
 
         <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.9fr)]">
-          <div className={tab === "defter" ? "block" : "hidden lg:block"}>
-            <NotebookPanel
-              kayitlar={kayitlar}
-              ayarlar={ayarlar}
-              year={year}
-              month={month}
-              focusDate={yazilacakTarih}
-              onJumpDate={pickDate}
-              onAdd={addKayit}
-              onUpdate={updateKayit}
-              onDelete={deleteKayit}
-            />
+          <div className={tab === "defter" || tab === "giderler" ? "block" : "hidden lg:block"}>
+            {tab === "giderler" ? (
+              <GiderPanel
+                giderler={giderler}
+                ayarlar={ayarlar}
+                year={year}
+                month={month}
+                onAdd={addGider}
+                onUpdate={updateGider}
+                onDelete={deleteGider}
+              />
+            ) : (
+              <NotebookPanel
+                kayitlar={kayitlar}
+                ayarlar={ayarlar}
+                year={year}
+                month={month}
+                focusDate={yazilacakTarih}
+                onJumpDate={pickDate}
+                onAdd={addKayit}
+                onUpdate={updateKayit}
+                onDelete={deleteKayit}
+              />
+            )}
           </div>
-          <div className={`${tab === "asistan" ? "block" : "hidden lg:block"} no-print min-h-[70vh] lg:min-h-0 lg:sticky lg:bottom-3 lg:h-[calc(100dvh-340px)] lg:max-h-[620px] lg:self-end`}>
+          <div className="hidden lg:block no-print min-h-[70vh] lg:min-h-0 lg:sticky lg:bottom-3 lg:h-[calc(100dvh-340px)] lg:max-h-[620px] lg:self-end">
             <AiPanel mesajlar={mesajlar} uyarilar={uyarilar} busy={chatBusy} onSend={sendChat} onClear={temizleSohbet} />
           </div>
         </div>
@@ -519,6 +716,10 @@ export function LedgerApp({ initial }: { initial: InitData }) {
         onRefresh={() => setToast(t("toast_reportReady"))}
         onExcel={() => downloadExcel("z", zBas, zBit)}
         pdfTip="z"
+        giderDahil={giderleriDahilEt}
+        onGiderDahil={setGiderleriDahilEt}
+        giderCikar={giderleriAySonundanCikar}
+        onGiderCikar={setGiderleriAySonundanCikar}
       />
       <ReportModal
         open={gunOpen}
@@ -535,6 +736,10 @@ export function LedgerApp({ initial }: { initial: InitData }) {
         onExcel={() => downloadExcel("gunsonu", gunTarih, gunTarih)}
         pdfTip="gunsonu"
         singleDate
+        giderDahil={giderleriDahilEt}
+        onGiderDahil={setGiderleriDahilEt}
+        giderCikar={giderleriAySonundanCikar}
+        onGiderCikar={setGiderleriAySonundanCikar}
       />
       <ReportModal
         open={ayOpen}
@@ -551,6 +756,10 @@ export function LedgerApp({ initial }: { initial: InitData }) {
         onExcel={() => downloadExcel("aysonu", ayBas, ayBit)}
         pdfTip="aysonu"
         damga="AY SONU"
+        giderDahil={giderleriDahilEt}
+        onGiderDahil={setGiderleriDahilEt}
+        giderCikar={giderleriAySonundanCikar}
+        onGiderCikar={setGiderleriAySonundanCikar}
       />
 
       {toast ? (

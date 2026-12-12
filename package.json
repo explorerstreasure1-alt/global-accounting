@@ -2,7 +2,7 @@
   "name": "nextjs-postgresql-template",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3001",
+    "dev": "next dev -p 3002",
     "build": "next build",
     "start": "next start",
     "masaustu": "powershell -ExecutionPolicy Bypass -File ./masaustu-kur.ps1",

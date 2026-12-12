@@ -22,9 +22,9 @@ if errorlevel 1 (
 )
 
 echo [3/4] Derleniyor...
-powershell -ExecutionPolicy Bypass -Command "$listeners = Get-NetTCPConnection -LocalPort 3001 -State Listen -ErrorAction SilentlyContinue; foreach ($listener in $listeners) { $process = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $listener.OwningProcess); if ($process.ExecutablePath -like '*node.exe' -and $process.CommandLine -match 'next start -p 3001') { Stop-Process -Id $listener.OwningProcess -Force; Write-Host 'Eski Defterdar sunucusu kapatildi.' } else { Write-Error '3001 portundaki uygulama Defterdar sunucusu olarak dogrulanamadi; durdurulmadi.'; exit 1 } }"
+powershell -ExecutionPolicy Bypass -Command "$listeners = Get-NetTCPConnection -LocalPort 3002 -State Listen -ErrorAction SilentlyContinue; foreach ($listener in $listeners) { $process = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $listener.OwningProcess); if ($process.ExecutablePath -like '*node.exe' -and $process.CommandLine -match 'next start -p 3002') { Stop-Process -Id $listener.OwningProcess -Force; Write-Host 'Eski Defterdar sunucusu kapatildi.' } else { Write-Error '3002 portundaki uygulama Defterdar sunucusu olarak dogrulanamadi; durdurulmadi.'; exit 1 } }"
 if errorlevel 1 (
-  echo 3001 portundaki sunucu guvenli sekilde taninamadi. Build durduruldu.
+  echo 3002 portundaki sunucu guvenli sekilde taninamadi. Build durduruldu.
   pause
   exit /b 1
 )

@@ -1,5 +1,8 @@
-import type { Ayarlar, ChatAction, InitData, Kayit, KayitGirdi, Kategori, SohbetMesaji } from "./types";
+import type { Ayarlar, ChatAction, InitData, Kayit, KayitGirdi, Kategori, OdemeTipi, SohbetMesaji } from "./types";
 import { KATEGORILER } from "./types";
+import { mistralChat, mistralDosyaOku } from "./mistral";
+import { geminiChat, geminiDosyaOku } from "./gemini";
+import type { FotoKalem, FotoOkumaSonuc } from "./foto-ortak";
 import { AYLAR, addMonths, duzeltAciklama, formatMoney, formatTRDate, formatTRDateLong, round2, toISODate } from "./format";
 import { buildRapor, computeUyarilar, monthRange } from "./reports";
 import { AY_ADLARI, AY_EKI, SAYISAL_TARIH_DESENI, detectKategori, findKayit, findKayitGevsekAdaylar, findKayitMatches, isQuestion, parseCommand, parseRange, type KayitAraligi, type NlpIntent } from "./nlp";
@@ -918,7 +921,7 @@ export function cozMotor(ayarlar: Ayarlar): MotorBilgisi {
   return { motor, model };
 }
 
-/** Anlatım çağrısı: groq modunda yalnız Groq; diğer modlarda önce yerel, olmazsa Groq. */
+/** Anlatım çağrısı: groq modunda yalnız Groq; diğer modlarda önce yerel, olmazsa Groq, sonra Gemini, en son Mistral. */
 async function anlatimChat(
   messages: { role: string; content: string | null }[],
   temperature = 0.7,
@@ -930,13 +933,24 @@ async function anlatimChat(
     if (yerel) return yerel;
   }
   const answer = await groqChat(messages, false, "auto", temperature);
-  return answer?.content?.trim() || null;
+  if (answer?.content?.trim()) return answer.content.trim();
+  // Groq yoksa/başarısızsa Gemini, o da yoksa Mistral metin modeli devreye girer.
+  const gemini = await geminiChat(messages, temperature);
+  if (gemini) return gemini;
+  return mistralChat(messages, temperature);
 }
 
 /** Saf sohbet (kayıt/rapor yok): araçsız, sıcak ve doğal Türkçe. */
 async function freeChat(message: string, history: SohbetMesaji[], ayarlar: Ayarlar): Promise<string | null> {
   const mb = cozMotor(ayarlar);
-  if (!process.env.GROQ_API_KEY && mb.motor !== "ollama" && !OLLAMA_ANLATIM) return null;
+  if (
+    !process.env.GROQ_API_KEY &&
+    !process.env.GEMINI_API_KEY &&
+    !process.env.MISTRAL_API_KEY &&
+    mb.motor !== "ollama" &&
+    !OLLAMA_ANLATIM
+  )
+    return null;
   try {
     return await anlatimChat(
       [
@@ -970,7 +984,14 @@ function humanizeGuvenli(metin: string | null | undefined, yedek: string): strin
 
 async function humanizeLocalReply(message: string, result: string, history: SohbetMesaji[], ayarlar: Ayarlar): Promise<string | null> {
   const mb = cozMotor(ayarlar);
-  if (!process.env.GROQ_API_KEY && mb.motor !== "ollama" && !OLLAMA_ANLATIM) return null;
+  if (
+    !process.env.GROQ_API_KEY &&
+    !process.env.GEMINI_API_KEY &&
+    !process.env.MISTRAL_API_KEY &&
+    mb.motor !== "ollama" &&
+    !OLLAMA_ANLATIM
+  )
+    return null;
   try {
     return await anlatimChat(
       [
@@ -1482,7 +1503,7 @@ Güncel defter özeti: ${ozetContext(kayitlar, ayarlar)}`;
   return null;
 }
 
-export type ChatOpts = { locale?: string; currency?: string };
+export type ChatOpts = { locale?: string; currency?: string; kullaniciId?: string };
 
 const ACTION_REPLIES: Record<string, Record<string, string>> = {
   en: {
@@ -1567,20 +1588,194 @@ function actionReply(locale: string, action: ChatAction): string | null {
   return m.open_calendar;
 }
 
+const FOTO_MAKS_KALEM = 40;
+
+/** Mistral'ın döndürdüğü ödeme tipini uygulamanın üç değerine indirger. */
+function fotoOdemeTipi(raw: unknown): OdemeTipi {
+  const s = String(raw ?? "").toLocaleLowerCase("tr-TR");
+  if (/kart|kredi|pos/.test(s)) return "Kart";
+  if (/havale|eft|iban|fast|transfer/.test(s)) return "Havale";
+  return "Nakit";
+}
+
+/** Kategori adı geçerliyse onu, değilse açıklamadan yerel tahmin, o da yoksa Diğer. */
+function fotoKategori(raw: unknown, aciklama: string): Kategori {
+  const s = String(raw ?? "").trim().toLocaleLowerCase("tr-TR");
+  const bulunan = KATEGORILER.find((k) => k.toLocaleLowerCase("tr-TR") === s);
+  if (bulunan) return bulunan;
+  return detectKategori(aciklama.toLocaleLowerCase("tr-TR")) ?? "Diğer";
+}
+
+/** "1.500,50", "1500.5", "₺ 2.000" gibi yazımları sayıya çevirir. */
+function fotoTutar(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? round2(Math.abs(raw)) : 0;
+  let s = String(raw ?? "").trim().replace(/[^\d.,-]/g, "");
+  if (!s) return 0;
+  if (s.includes(",") && s.includes(".")) {
+    if (s.lastIndexOf(",") > s.lastIndexOf(".")) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
+  } else if (s.includes(",")) {
+    s = s.replace(",", ".");
+  } else if ((s.match(/\./g)?.length ?? 0) > 1) {
+    s = s.replace(/\./g, "");
+  } else if (s.includes(".")) {
+    const parcalar = s.split(".");
+    const son = parcalar[parcalar.length - 1];
+    if (parcalar.length > 1 && son.length === 3) s = s.replace(/\./g, "");
+  }
+  const n = Number(s);
+  return Number.isFinite(n) ? round2(Math.abs(n)) : 0;
+}
+
+/** Toplam/yekün/devir gibi özet satırları işlem olarak yazılmaz. */
+function fotoOzetSatiri(aciklama: string): boolean {
+  return /^(ara\s*)?(toplam|yek[üu]n|genel\s+toplam|devir|bakiye|kalan|g[üu]n\s*sonu)\b/i.test(aciklama.trim());
+}
+
+/** Ekli dosyaları önce Gemini ile okur; Gemini yoksa/başarısızsa Mistral'a düşer (Mistral yalnız görsel). */
+async function fotografiOku(dosyalar: string[], opts: { bugun: string; isletme: string }): Promise<FotoOkumaSonuc> {
+  const geminiVar = Boolean((process.env.GEMINI_API_KEY || "").trim());
+  const mistralVar = Boolean((process.env.MISTRAL_API_KEY || "").trim());
+  if (!geminiVar && !mistralVar) return { ok: false, error: "anahtar yok" };
+
+  let ilkHata = "";
+  if (geminiVar) {
+    const g = await geminiDosyaOku(dosyalar, opts);
+    if (g.ok) return g;
+    // Dosyanın kendisi hatalıysa diğer sağlayıcıyı denemek anlamsız.
+    if (g.error === "gecersiz goruntu" || g.error === "cok buyuk" || g.error === "cok dosya") return g;
+    ilkHata = g.error;
+  }
+  // Mistral yalnız görselleri okur ve tek seferde tüm görselleri alabilir.
+  if (mistralVar && dosyalar.every((d) => /^data:image\//i.test(d))) {
+    const m = await mistralDosyaOku(dosyalar, opts);
+    if (m.ok) return m;
+    if (!ilkHata) ilkHata = m.error;
+  }
+  return { ok: false, error: ilkHata || "bilinmeyen" };
+}
+
+/** Fotoğraf kalemini deftere yazılabilir KayitGirdi'ye çevirir; tutarsızsa null. */
+function fotoKalemNorm(kalem: FotoKalem, bugun: string): KayitGirdi | null {
+  const hamAciklama = String(kalem.aciklama ?? "").trim();
+  if (!hamAciklama && !kalem.kategori) return null;
+  if (fotoOzetSatiri(hamAciklama)) return null;
+  const tutar = fotoTutar(kalem.tutar);
+  if (tutar <= 0) return null;
+  const turHam = String(kalem.tur ?? "").toLocaleLowerCase("tr-TR");
+  const giderMi = /gider|ödeme|odeme|alış|alis|çık|masraf/.test(turHam);
+  const aciklama = duzeltAciklama(hamAciklama) || hamAciklama || String(kalem.kategori || "Kayıt");
+  return {
+    tarih: normTarih(kalem.tarih) ?? bugun,
+    aciklama,
+    kategori: fotoKategori(kalem.kategori, aciklama),
+    gelir: giderMi ? 0 : tutar,
+    gider: giderMi ? tutar : 0,
+    odemeTipi: fotoOdemeTipi(kalem.odemeTipi),
+  };
+}
+
+function fotoHataMesaji(kod: string): string {
+  if (kod === "anahtar yok") {
+    return "📷 Fotoğrafı okuyamadım: yapay zekâ anahtarı tanımlı değil.\n.env.local dosyasına GEMINI_API_KEY (veya MISTRAL_API_KEY) ekleyip sunucuyu yeniden başlatın.";
+  }
+  if (kod === "401") {
+    return "📷 Yapay zekâ anahtarı geçersiz (401 Unauthorized).\n.env.local içindeki GEMINI_API_KEY / MISTRAL_API_KEY değerini kontrol edip sunucuyu yeniden başlatın.";
+  }
+  if (kod === "kota") {
+    return "📷 Yapay zekâ servisinin ücretsiz kotası doldu (429).\nBirkaç dakika bekleyip tekrar deneyin.";
+  }
+  if (kod === "cok buyuk") return "📎 Dosya çok büyük. Daha küçük bir fotoğraf/PDF seçip tekrar deneyin.";
+  if (kod === "cok dosya") return "📎 Tek mesajda en fazla 3 dosya gönderebilirsiniz.";
+  if (kod === "gecersiz goruntu") return "📎 Bu dosya okunamıyor. JPG, PNG, WEBP, PDF veya TXT/CSV bir dosya seçin.";
+  if (kod === "dosya-desteklenmiyor") {
+    return "📎 PDF/metin dosyasını yalnız Gemini okuyabilir.\n.env.local içine GEMINI_API_KEY ekleyip sunucuyu yeniden başlatın.";
+  }
+  if (kod === "ag") return "📎 Yapay zekâ servisine ulaşılamadı. İnternet bağlantısını kontrol edip tekrar deneyin.";
+  return "📎 Dosyayı okuyamadım. Bağlantıyı kontrol edip tekrar deneyin.\nFotoğrafı düz, yakın ve aydınlık çekmek okumayı kolaylaştırır.";
+}
+
+/**
+ * Sohbete gönderilen defter/fiş dosyalarını (fotoğraf, PDF, CSV/metin) Gemini
+ * (yoksa görseller için Mistral) ile okur ve çıkan işlemleri doğrudan deftere yazar.
+ */
+export async function handleFotoChat(files: string | string[], note: string, opts?: ChatOpts): Promise<ChatResponse> {
+  const kullaniciId = opts?.kullaniciId;
+  const dosyalar = (Array.isArray(files) ? files : [files]).map((d) => String(d || "")).filter(Boolean);
+  const temizNot = note.trim();
+  const etiket = dosyalar.length > 1 ? `📎 ${dosyalar.length} dosya` : "📎 Defter fotoğrafı/faturası";
+  await addMesaj("user", temizNot ? `${etiket} — ${temizNot}` : etiket, kullaniciId);
+
+  const bugun = toISODate();
+  const ayarlar = await getAyarlar(kullaniciId);
+  const sonuc = await fotografiOku(dosyalar, { bugun, isletme: ayarlar.isletmeAdi });
+  let reply: string;
+
+  if (!sonuc.ok) {
+    reply = fotoHataMesaji(sonuc.error);
+  } else {
+    const yazilacak: KayitGirdi[] = [];
+    const atlanan: string[] = [];
+    for (const kalem of sonuc.kalemler.slice(0, FOTO_MAKS_KALEM)) {
+      const norm = fotoKalemNorm(kalem, bugun);
+      if (norm) yazilacak.push(norm);
+      else if (String(kalem.aciklama ?? "").trim()) atlanan.push(String(kalem.aciklama).trim().slice(0, 60));
+    }
+
+    if (!yazilacak.length) {
+      reply = [
+        "📎 Dosyayı okudum ama deftere işlenecek net bir tutar bulamadım.",
+        sonuc.okunamayan ? `Not: ${sonuc.okunamayan}` : "",
+        "Fotoğrafı daha yakın, düz ve aydınlık çekip (veya daha net bir PDF gönderip) tekrar dener misiniz? Satırlarda tarih + açıklama + tutar görünmeli.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    } else {
+      const eklenen: Kayit[] = [];
+      for (const girdi of yazilacak) {
+        eklenen.push(await createKayit(girdi, kullaniciId));
+      }
+      const toplamGelir = eklenen.reduce((s, k) => s + k.gelir, 0);
+      const toplamGider = eklenen.reduce((s, k) => s + k.gider, 0);
+      reply = [
+        `📎 Dosyadan ${eklenen.length} işlem okudum ve deftere işledim 👍`,
+        ...eklenen.map(
+          (k) =>
+            `• ${formatTRDate(k.tarih)} – ${k.aciklama} – ${formatMoney(k.gelir || k.gider)} – ${k.odemeTipi} – ${
+              k.gelir > 0 ? "gelir" : "gider"
+            } (${k.kategori})`,
+        ),
+        "",
+        `Toplam: gelir ${formatMoney(toplamGelir)} • gider ${formatMoney(toplamGider)}`,
+        sonuc.okunamayan ? `Okuyamadığım not: ${sonuc.okunamayan}` : "",
+        atlanan.length ? `Tutarı net olmadığı için işlemediğim satırlar: ${atlanan.join(", ")}` : "",
+        'Yanlış okunan varsa söyleyin (ör. "son kaydı 1.250 TL yap"), düzelteyim.',
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+  }
+
+  const saved = await addMesaj("assistant", reply, kullaniciId);
+  const next = await getInitData(kullaniciId);
+  return { reply: saved.icerik, data: next };
+}
+
 export async function handleChat(message: string, opts?: ChatOpts): Promise<ChatResponse> {
+  const kullaniciId = opts?.kullaniciId;
   // Sohbet temizliği: kullanıcı mesajını kaydetmeden direkt temizle
   const ilkBakista = parseCommand(message);
   if (ilkBakista.type === "temizle" && ilkBakista.confidence >= 0.75) {
-    const selamlar = await temizleSohbet();
-    const taze = await getInitData();
+    const selamlar = await temizleSohbet(kullaniciId);
+    const taze = await getInitData(kullaniciId);
     return {
       reply: selamlar[0]?.icerik ?? "🧹 Sohbet temizlendi.",
       data: taze,
     };
   }
 
-  const data = await getInitData();
-  await addMesaj("user", message);
+  const data = await getInitData(kullaniciId);
+  await addMesaj("user", message, kullaniciId);
 
   let action = parseChatAction(message);
   const local = parseCommand(message);
@@ -1661,8 +1856,8 @@ export async function handleChat(message: string, opts?: ChatOpts): Promise<Chat
     }
   }
 
-  const saved = await addMesaj("assistant", reply);
-  const next = await getInitData();
+  const saved = await addMesaj("assistant", reply, kullaniciId);
+  const next = await getInitData(kullaniciId);
   return {
     reply: saved.icerik,
     data: next,

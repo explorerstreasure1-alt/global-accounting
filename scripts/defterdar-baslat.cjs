@@ -17,7 +17,7 @@ const http = require("http");
 const { spawn, spawnSync } = require("child_process");
 
 const PROJE = path.resolve(__dirname, "..");
-const PORT = 3001;
+const PORT = 3002;
 const NEXT = path.join(PROJE, "node_modules", "next", "dist", "bin", "next");
 const LOG = path.join(PROJE, "server.log");
 const HATA_LOG = path.join(PROJE, "server-hata.log");
@@ -52,6 +52,8 @@ function sunucuVar(geri) {
   };
 
   const istek = http.request(
+    // 127.0.0.1 sabit: "localhost" Windows'ta once ::1'e cozuluyor ve sunucu
+    // IPv4 (0.0.0.0) dinledigi icin kontrol yanlislikla "kapali" cikabiliyordu.
     { host: "127.0.0.1", port: PORT, path: "/api/ping", method: "GET", timeout: 4000 },
     (yanit) => {
       yanit.resume();
@@ -121,24 +123,23 @@ function eskiSunucuyuDurdur(geri) {
   dogrula();
 }
 
-/** Firewall izni: eskiden HER tiklamada yeni kural ekleniyordu (5 kopya birikti). Artik bir kez. */
+/** Firewall: artik netsh ile kural EKLENMIYOR (eskiden her tiklamada yeni kural
+ *  birikiyordu, 5 kopya olusmustu). Windows'ta node.exe icin zaten "izin ver"
+ *  kurali var; o yuzden telefon (LAN) erisimi calisir. Burada sadece isaret
+ *  dosyasi tutulur. */
 function duvarIzniBirKez() {
   if (fs.existsSync(DUVAR)) return;
-  spawnSync(
-    "netsh",
-    ["advfirewall", "firewall", "add", "rule", "name=Defterdar", "dir=in", "action=allow", "protocol=TCP", `localport=${PORT}`],
-    { stdio: "ignore", windowsHide: true }
-  );
   try {
     fs.writeFileSync(DUVAR, new Date().toISOString());
   } catch {
-    /* yazilamazsa bir sonraki acilista tekrar dener */
+    /* yazilamazsa sorun degil */
   }
 }
 
 function sunucuyuBaslat() {
   const cikti = fs.openSync(LOG, "a");
   const hata = fs.openSync(HATA_LOG, "a");
+  // 0.0.0.0: hem 127.0.0.1 hem de Wi-Fi IP'si (telefon/karekod) dinlenir.
   const cocuk = spawn(process.execPath, [NEXT, "start", "-p", String(PORT), "-H", "0.0.0.0"], {
     cwd: PROJE,
     detached: true,

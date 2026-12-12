@@ -308,3 +308,122 @@ textarea {
     break-inside: avoid;
   }
 }
+
+/* ============================================================
+   Gider Defteri — ayrı defter teması (gül / terracotta kağıt)
+   ============================================================ */
+:root {
+  --gider-paper: #f7e3dd;
+  --gider-paper-dark: #efc9bf;
+  --gider-line: rgba(150, 70, 60, 0.18);
+  --gider-margin: #b4483f;
+  --gider-accent: #9d2f2f;
+  --gider-soft: #f3cdc4;
+}
+
+.gider-panel {
+  position: relative;
+  background-color: var(--gider-paper);
+  background-image:
+    linear-gradient(90deg, rgba(180, 72, 63, 0.95) 0 3px, transparent 3px),
+    repeating-linear-gradient(to bottom, transparent 0 35px, var(--gider-line) 35px 36px),
+    repeating-linear-gradient(2deg, rgba(120, 35, 25, 0.022) 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 45% 18%, #fff4ef 0%, var(--gider-paper) 68%, #edc8bd 100%);
+  background-blend-mode: normal, normal, multiply, normal;
+  background-size: auto, auto, auto, cover;
+  box-shadow:
+    0 30px 70px rgba(20, 10, 0, 0.45),
+    inset 0 0 80px rgba(120, 35, 25, 0.07);
+}
+
+.gider-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 48px;
+  background: linear-gradient(90deg, rgba(150, 50, 35, 0.18), rgba(150, 50, 35, 0) 75%);
+  pointer-events: none;
+}
+
+.gider-panel .gider-title {
+  color: #6d1f1f;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+.gider-panel .gider-subtitle {
+  color: #8a4a44;
+}
+
+.gider-panel .spiral-delik {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(0, 0, 0, 0) 0 32%,
+    #7c2a24 35% 48%,
+    #b4483f 52% 62%,
+    #f7e3dd 67%
+  );
+  box-shadow: 0 1px 2px rgba(70, 10, 5, 0.25);
+}
+
+.gider-panel .gider-row {
+  border-radius: 10px;
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+
+.gider-panel .gider-row:hover {
+  background: rgba(255, 255, 255, 0.38);
+  box-shadow: inset 0 0 0 1px rgba(157, 47, 47, 0.12);
+}
+
+.gider-panel .gider-day-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, rgba(157, 47, 47, 0.12), rgba(247, 227, 221, 0.92) 70%),
+    var(--gider-paper);
+  border-left: 3px solid var(--gider-margin);
+  border-radius: 0 8px 8px 0;
+  box-shadow: 0 4px 10px rgba(120, 35, 25, 0.06);
+}
+
+.gider-panel .gider-add-card {
+  background: rgba(255, 250, 247, 0.78);
+  border: 1px solid rgba(157, 47, 47, 0.18);
+  box-shadow: 0 8px 24px rgba(120, 35, 25, 0.08);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.gider-panel .gider-add-card:focus-within {
+  border-color: rgba(157, 47, 47, 0.45);
+  box-shadow:
+    0 10px 28px rgba(120, 35, 25, 0.12),
+    0 0 0 3px rgba(157, 47, 47, 0.10);
+}
+
+.gider-panel .gider-chip-cat {
+  background: rgba(157, 47, 47, 0.10);
+  border: 1px solid rgba(157, 47, 47, 0.20);
+  color: #7c2a24;
+}
+
+.gider-panel .gider-amount {
+  color: #9d2f2f;
+  font-weight: 700;
+}
+
+.gider-panel .gider-plus {
+  border: 1px dashed rgba(157, 47, 47, 0.35);
+  background: rgba(255, 255, 255, 0.45);
+  color: #9d2f2f;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.gider-panel .gider-plus:hover {
+  background: #fff;
+  transform: scale(1.06);
+}

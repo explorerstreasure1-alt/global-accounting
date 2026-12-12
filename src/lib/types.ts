@@ -13,6 +13,16 @@ export const KATEGORILER = [
 export type Kategori = (typeof KATEGORILER)[number];
 export type OdemeTipi = "Nakit" | "Kart" | "Havale";
 
+/** Gider defterinde hazır gelen zorunlu kalemler. Kullanıcı bunlara yenilerini ekleyebilir. */
+export const GIDER_KATEGORILERI = [
+  "Ev Elektrik",
+  "İş Yeri Elektrik",
+  "Ev ve İş Yeri Su",
+  "Ev ve İş Yeri Doğal Gaz",
+  "Dükkan Kirası",
+  "Ev Kirası",
+] as const;
+
 export type Kayit = {
   id: string;
   tarih: string;
@@ -23,6 +33,7 @@ export type Kayit = {
   odemeTipi: OdemeTipi;
   kasaEtkisi: number;
   olusturmaZamani: string;
+  kullaniciId: string;
 };
 
 export type KayitGirdi = {
@@ -36,6 +47,7 @@ export type KayitGirdi = {
 
 export type Ayarlar = {
   id: number;
+  kullaniciId: string;
   isletmeAdi: string;
   kiraTutari: number;
   kiraPeriyodu: number;
@@ -51,17 +63,26 @@ export type Ayarlar = {
   whatsappAlici: string;
 };
 
+/** Hizmet fiyat listesi kalemi (ör. "Paça 200", "Mont kurutma 400"). */
+export type HizmetFiyat = {
+  id: string;
+  ad: string;
+  fiyat: number;
+};
+
 export type SohbetMesaji = {
   id: string;
   rol: "user" | "assistant";
   icerik: string;
   olusturmaZamani: string;
+  kullaniciId: string;
 };
 
 export type InitData = {
   kayitlar: Kayit[];
   ayarlar: Ayarlar;
   mesajlar: SohbetMesaji[];
+  hizmetler: HizmetFiyat[];
 };
 
 export type ChatAction =
@@ -71,10 +92,11 @@ export type ChatAction =
   | { type: "download_backup" }
   | { type: "download_excel"; tip: string; baslangic: string; bitis: string }
   | { type: "print_page" }
-  | { type: "open_tab"; tab: "defter" | "asistan" }
+  | { type: "open_tab"; tab: "defter" | "giderler" | "ehr" | "asistan" }
   | { type: "navigate_month"; year: number; month: number }
   | { type: "navigate_date"; date: string }
-  | { type: "open_report"; report: "z" | "day" | "month"; baslangic?: string; bitis?: string };
+  | { type: "open_report"; report: "z" | "day" | "month"; baslangic?: string; bitis?: string }
+  | { type: "open_ehr" };
 
 export type KategoriOzet = {
   kategori: string;
@@ -102,6 +124,8 @@ export type RaporOzet = {
   baslangic: string;
   bitis: string;
   adet: number;
+  /** Giderler netten düşüldü mü? (false ise giderler ayrı tabloda toplam olarak gösterilir) */
+  giderDus: boolean;
   gelir: number;
   gider: number;
   net: number;
@@ -126,4 +150,45 @@ export type Uyari = {
   tip: "dikkat" | "bilgi" | "kritik";
   baslik: string;
   mesaj: string;
+};
+
+/** Z raporunda giderlerin gösterilip gösterilmeyeceği. */
+export type GiderGorunumu = "geligider" | "ayrı";
+
+/** Gider çıkışı için rapor özet ek alanları */
+export type GiderCikisi = {
+  giderMi: boolean;
+  giderler: Gider[];
+  giderToplam: number;
+};
+
+/** Ayrı gider kaydı */
+export type Gider = {
+  id: string;
+  tarih: string;
+  aciklama: string;
+  /** Hazır gider kategorileri + kullanıcının eklediği serbest kategori. */
+  kategori: string;
+  tutar: number;
+  odemeTipi: OdemeTipi;
+  olusturmaZamani: string;
+  kullaniciId: string;
+};
+
+/** Kullanıcı hesabı. */
+export type Kullanici = {
+  id: string;
+  eposta: string;
+  adSoyad: string | null;
+  olusturmaZamani: string | null;
+  sonGiris: string | null;
+};
+
+/** Kullanıcı görünümü (şifre hariç). */
+export type KullaniciGorunum = {
+  id: string;
+  eposta: string;
+  adSoyad: string | null;
+  olusturmaZamani?: string | null;
+  sonGiris?: string | null;
 };

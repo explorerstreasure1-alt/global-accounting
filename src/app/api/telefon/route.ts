@@ -23,7 +23,7 @@ function kablosuzIp(): string {
 }
 
 export async function GET() {
-  const port = Number(process.env.PORT || 3001);
+  const port = Number(process.env.PORT || 3002);
   const ip = kablosuzIp();
   const url = `http://${ip}:${port}/`;
   let qr: string | null = null;

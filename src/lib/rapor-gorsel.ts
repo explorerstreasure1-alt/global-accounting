@@ -283,7 +283,8 @@ export function raporJpgIndir(canvas: HTMLCanvasElement, baslik: string, rapor: 
 }
 
 /** Tek tuşla paylaş: WhatsApp/uygulamalar (desteklenmezse indirir). */
-export async function raporPaylas(canvas: HTMLCanvasElement, baslik: string, rapor: RaporOzet): Promise<"paylasildi" | "indirildi"> {  const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.92));
+export async function raporPaylas(canvas: HTMLCanvasElement, baslik: string, rapor: RaporOzet): Promise<"paylasildi" | "indirildi"> {
+  const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.92));
   if (!blob) return "indirildi";
   const dosya = new File([blob], dosyaAdi(baslik, rapor, "jpg"), { type: "image/jpeg" });
   const nav = navigator as Navigator & { canShare?: (d: { files: File[] }) => boolean; share?: (d: { files: File[]; title: string }) => Promise<void> };
@@ -360,8 +361,9 @@ export async function gonderRapor(opts: {
   baslangic: string;
   bitis: string;
   alici: string;
+  giderDus?: boolean;
 }): Promise<"whatsapp-acildi" | "indirildi" | "hata"> {
-  const { format, canvas, rapor, isletmeAdi, baslik, tip, baslangic, bitis, alici } = opts;
+  const { format, canvas, rapor, isletmeAdi, baslik, tip, baslangic, bitis, alici, giderDus = true } = opts;
   try {
     let blob: Blob | null = null;
     let ad = "";
@@ -370,12 +372,12 @@ export async function gonderRapor(opts: {
       blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.92));
       ad = dosyaAdi(baslik, rapor, "jpg");
     } else if (format === "pdf") {
-      const res = await fetch(`/api/pdf?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}`);
+      const res = await fetch(`/api/pdf?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}&giderDus=${giderDus}`);
       if (!res.ok) return "hata";
       blob = await res.blob();
       ad = dosyaAdi(baslik, rapor, "pdf");
     } else {
-      const res = await fetch(`/api/export?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}`);
+      const res = await fetch(`/api/export?tip=${encodeURIComponent(tip)}&baslangic=${baslangic}&bitis=${bitis}&giderDus=${giderDus}`);
       if (!res.ok) return "hata";
       blob = await res.blob();
       ad = dosyaAdi(baslik, rapor, "xlsx");

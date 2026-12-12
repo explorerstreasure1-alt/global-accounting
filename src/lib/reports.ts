@@ -12,7 +12,11 @@ export function buildRapor(
   ayarlar: Ayarlar,
   baslangic: string,
   bitis: string,
+  opts?: { giderDus?: boolean },
 ): RaporOzet {
+  // Varsayılan: giderler düşülür (uyarılar ve iç hesaplar gerçek durumu görsün).
+  // Rapor ekranlarında kutu işaretlenmezse false gelir ve giderler netten düşülmez.
+  const giderDus = opts?.giderDus ?? true;
   const rows = filterByRange(kayitlar, baslangic, bitis);
   const oncekiler = kayitlar.filter((k) => k.tarih < baslangic);
   const oncekiNet = oncekiler.reduce((s, k) => s + k.kasaEtkisi, 0);
@@ -72,7 +76,7 @@ export function buildRapor(
     };
     gun.gelir += k.gelir;
     gun.gider += k.gider;
-    gun.net = gun.gelir - gun.gider;
+    gun.net = gun.gelir - (giderDus ? gun.gider : 0);
     gun.adet += 1;
     if (k.odemeTipi === "Nakit") {
       gun.nakitGelir += k.gelir;
@@ -87,15 +91,16 @@ export function buildRapor(
     gunMap.set(k.tarih, gun);
   }
 
-  const net = gelir - gider;
-  const nakitNet = nakitGelir - nakitGider;
-  const kartNet = kartGelir - kartGider;
-  const havaleNet = havaleGelir - havaleGider;
+  const net = gelir - (giderDus ? gider : 0);
+  const nakitNet = nakitGelir - (giderDus ? nakitGider : 0);
+  const kartNet = kartGelir - (giderDus ? kartGider : 0);
+  const havaleNet = havaleGelir - (giderDus ? havaleGider : 0);
 
   return {
     baslangic,
     bitis,
     adet: rows.length,
+    giderDus,
     gelir: round2(gelir),
     gider: round2(gider),
     net: round2(net),

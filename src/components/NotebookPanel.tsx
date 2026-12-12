@@ -45,19 +45,22 @@ export function NotebookPanel({ kayitlar, year, month, focusDate, onJumpDate, on
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [tariheGit, setTariheGit] = useState("");
   const [arama, setArama] = useState("");
+  const [gunlukEkle, setGunlukEkle] = useState<string | null>(null);
+  const [gunlukDraft, setGunlukDraft] = useState<KayitGirdi | null>(null);
 
   // Ay değişince yeni satır tarihini o aya çek (geçmişe yazım)
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- prefix (props) ile draft tarihini senkronize eder
     setDraft((d) => {
       if (d.tarih.startsWith(prefix)) return d;
       return { ...d, tarih: `${prefix}-01` };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefix]);
 
   // Takvimden "Bu güne yaz" gelirse yeni satırı o tarihe kur
   useEffect(() => {
     if (focusDate) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- focusDate (props) ile draft tarihini senkronize eder
       setDraft((d) => ({ ...d, tarih: focusDate }));
     }
   }, [focusDate]);
@@ -155,7 +158,7 @@ export function NotebookPanel({ kayitlar, year, month, focusDate, onJumpDate, on
           </p>
         ) : null}
 
-        <div className="hidden gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 xl:grid xl:grid-cols-[132px_minmax(140px,1fr)_104px_88px_88px_96px_88px_48px]">
+        <div className="hidden gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 xl:grid xl:grid-cols-[104px_minmax(120px,1fr)_88px_76px_76px_84px_76px_36px]">
           <span>{t("nb_thDate")}</span>
           <span>{t("nb_thDesc")}</span>
           <span>{t("nb_thCat")}</span>
@@ -197,7 +200,7 @@ export function NotebookPanel({ kayitlar, year, month, focusDate, onJumpDate, on
                   ) : (
                     <article
                       key={k.id}
-                      className="notebook-row grid grid-cols-1 items-center gap-x-2 gap-y-1 border-b border-transparent px-1 py-1 text-sm min-[480px]:grid-cols-2 xl:grid-cols-[132px_minmax(140px,1fr)_104px_88px_88px_96px_88px_48px]"
+                      className="notebook-row grid grid-cols-1 items-center gap-x-1 gap-y-1 border-b border-transparent px-1 py-1 text-sm min-[480px]:grid-cols-2 xl:grid-cols-[104px_minmax(120px,1fr)_88px_76px_76px_84px_76px_36px]"
                     >
                       <span className="font-book text-[13px] text-slate-600 min-[480px]:col-span-2 xl:col-span-1">{fd(k.tarih)}</span>
                       <span className="font-book break-words text-[15px] text-[var(--ink)] min-[480px]:col-span-2 xl:col-span-1 min-w-0">{k.aciklama}</span>
@@ -236,6 +239,49 @@ export function NotebookPanel({ kayitlar, year, month, focusDate, onJumpDate, on
                       </span>
                     </article>
                   ),
+                )}
+                {gunlukEkle === tarih && gunlukDraft ? (
+                  <div className="mt-2 rounded-lg bg-white/40 p-2">
+                    <RowEditor
+                      value={gunlukDraft}
+                      onChange={setGunlukDraft}
+                      onSave={async () => {
+                        setPending(true);
+                        try {
+                          await onAdd(gunlukDraft);
+                          setGunlukEkle(null);
+                          setGunlukDraft(null);
+                        } finally {
+                          setPending(false);
+                        }
+                      }}
+                      onCancel={() => {
+                        setGunlukEkle(null);
+                        setGunlukDraft(null);
+                      }}
+                      saving={pending}
+                      saveLabel={pending ? "…" : t("nb_add")}
+                    />
+                  </div>
+                ) : (
+                  <div className="flex justify-center py-1">
+                    <button
+                      onClick={() => {
+                        setGunlukEkle(tarih);
+                        setGunlukDraft({
+                          tarih,
+                          aciklama: "",
+                          kategori: "Hizmet",
+                          gelir: 0,
+                          gider: 0,
+                          odemeTipi: "Nakit",
+                        });
+                      }}
+                      className="rounded-full border border-amber-900/20 bg-white/60 px-3 py-0.5 text-xs text-slate-700 hover:bg-white"
+                    >
+                      +
+                    </button>
+                  </div>
                 )}
               </section>
             );
@@ -306,7 +352,7 @@ function RowEditor({
   const lbl = saveLabel ?? t("nb_save");
   const fmsLocal = (v: number) => formatMoneySignedLocale(v, intl, currency);
   return (
-    <div className="grid grid-cols-1 items-center gap-x-2 gap-y-1 min-[480px]:grid-cols-2 xl:grid-cols-[132px_minmax(140px,1fr)_104px_88px_88px_96px_88px_auto]">
+    <div className="grid grid-cols-1 items-center gap-x-1 gap-y-1 min-[480px]:grid-cols-2 xl:grid-cols-[104px_minmax(120px,1fr)_88px_76px_76px_84px_76px_auto]">
       <input
         type="date"
         value={value.tarih}

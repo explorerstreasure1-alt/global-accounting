@@ -1,7 +1,7 @@
 @echo off
 REM Defterdar - Uygulama olarak baslat (kendi penceresi + gorev cubugu simgesiyle)
 cd /d "%~dp0"
-set PORT=3001
+set PORT=3002
 where node >nul 2>nul
 if errorlevel 1 (
   echo Node.js bulunamadi! https://nodejs.org adresinden kurun.
@@ -17,13 +17,14 @@ if not exist ".next" (
   call npm run build
 )
 REM Sunucu calisiyor mu? Hayirsa gizli baslat.
-powershell -ExecutionPolicy Bypass -Command "try { $h = Invoke-RestMethod 'http://localhost:%PORT%/api/health' -TimeoutSec 3; if ($h.ok) { exit 0 } } catch {}; exit 1"
+powershell -ExecutionPolicy Bypass -Command "try { $h = Invoke-RestMethod 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 3; if ($h.ok) { exit 0 } } catch {}; exit 1"
 if errorlevel 1 (
   echo Defterdar sunucusu baslatiliyor...
-  REM Ayni Wi-Fi'den telefonda acilsin diye tum aglara dinle + duvar izni dene:
-  netsh advfirewall firewall add rule name="Defterdar" dir=in action=allow protocol=TCP localport=%PORT% >nul 2>&1
+  REM 0.0.0.0: hem bilgisayardan (127.0.0.1) hem ayni Wi-Fi'deki telefondan
+  REM (karekod / LAN IP) acilabilsin diye. Firewall kurali gerekmez:
+  REM Windows'ta node.exe icin izin kurali zaten var.
   start "" /min cmd /c "node node_modules\next\dist\bin\next start -p %PORT% -H 0.0.0.0 > server.log 2>&1"
-  powershell -ExecutionPolicy Bypass -Command "$i=0; while ($i -lt 40) { try { $h = Invoke-RestMethod 'http://localhost:%PORT%/api/health' -TimeoutSec 3; if ($h.ok) { exit 0 } } catch {}; Start-Sleep 1; $i++ }; exit 1"
+  powershell -ExecutionPolicy Bypass -Command "$i=0; while ($i -lt 40) { try { $h = Invoke-RestMethod 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 3; if ($h.ok) { exit 0 } } catch {}; Start-Sleep 1; $i++ }; exit 1"
   if errorlevel 1 (
     echo Sunucu acilamadi, pencereyi kapatip tekrar deneyin.
     pause

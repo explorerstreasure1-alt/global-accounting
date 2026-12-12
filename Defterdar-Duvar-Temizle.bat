@@ -12,7 +12,9 @@ if %errorlevel% neq 0 (
 echo onceki "Defterdar" kural sayisi:
 powershell -Command "Write-Host ('  ' + (Get-NetFirewallRule -DisplayName 'Defterdar' -ErrorAction SilentlyContinue | Measure-Object).Count)"
 netsh advfirewall firewall delete rule name="Defterdar" >nul 2>&1
-netsh advfirewall firewall add rule name="Defterdar" dir=in action=allow protocol=TCP localport=3001 >nul
+netsh advfirewall firewall delete rule name="Defterdar" >nul 2>&1
+echo.
+echo Artik firewall kurali eklenmiyor (lokal mod - sunucu sadece localhost'a baglanir).
 echo.
 echo Kalan "Defterdar" kural sayisi:
 powershell -Command "Write-Host ('  ' + (Get-NetFirewallRule -DisplayName 'Defterdar' -ErrorAction SilentlyContinue | Measure-Object).Count)"

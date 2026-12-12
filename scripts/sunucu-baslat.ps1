@@ -4,14 +4,25 @@
 # (/api/health Ollama ve dosya deposunu taradigi icin 1-3 sn suruyor ve
 # 2 saniyelik zaman asimi yanlis alarm uretiyordu).
 $ErrorActionPreference = "Stop"
-$proje = Split-Path $MyInvocation.MyCommand.Path -Parent
-$port = 3001
+# Betik "scripts\sunucu-baslat.ps1" gibi GORELI yolla cagrildiginda eski kod
+# $proje olarak "scripts" klasorunu buluyor ve node_modules orada olmadigi icin
+# sunucu sessizce MODULE_NOT_FOUND ile oluyordu. Once tam yola cevir, sonra bir ust dizine cik.
+$betikYolu = $PSCommandPath
+if (-not $betikYolu) { $betikYolu = $MyInvocation.MyCommand.Path }
+$proje = Split-Path -Parent (Split-Path -Parent (Resolve-Path -LiteralPath $betikYolu).Path)
+$port = 3002
+
+$nextBin = Join-Path $proje "node_modules\next\dist\bin\next"
+if (-not (Test-Path -LiteralPath $nextBin)) {
+  Write-Error "Proje klasoru bulunamadi ya da paketler kurulu degil: $proje (once npm install)"
+  exit 1
+}
 
 $pidKayit = Join-Path $env:TEMP "defterdar-$port.pid"
 $durum   = Join-Path $env:TEMP "defterdar-$port.durum"
 
 $proc = Start-Process -FilePath "node" `
-  -ArgumentList "node_modules\next\dist\bin\next", "start", "-p", "$port", "-H", "0.0.0.0" `
+  -ArgumentList "`"$nextBin`"", "start", "-p", "$port", "-H", "0.0.0.0" `
   -WorkingDirectory $proje -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput (Join-Path $proje "server.log") `
   -RedirectStandardError  (Join-Path $proje "server-hata.log")
@@ -23,7 +34,7 @@ $hazir = $false
 for ($i = 0; $i -lt 30; $i++) {
   Start-Sleep -Seconds 1
   try {
-    if ((Invoke-WebRequest "http://localhost:$port/api/ping" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) {
+    if ((Invoke-WebRequest "http://127.0.0.1:$port/api/ping" -TimeoutSec 3 -UseBasicParsing).StatusCode -eq 200) {
       $hazir = $true
       break
     }
@@ -31,6 +42,8 @@ for ($i = 0; $i -lt 30; $i++) {
 }
 
 if (-not $hazir) {
+  Write-Host "--- server-hata.log (son 15 satir) ---"
+  Get-Content (Join-Path $proje "server-hata.log") -Tail 15 -ErrorAction SilentlyContinue
   Write-Error "Guncel sunucu $port portunda hazir olmadi."
   exit 1
 }

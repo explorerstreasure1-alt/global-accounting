@@ -22,6 +22,10 @@ type Props = {
   singleDate?: boolean;
   damga?: string;
   pdfTip?: string;
+  giderDahil?: boolean;
+  onGiderDahil?: (v: boolean) => void;
+  giderCikar?: boolean;
+  onGiderCikar?: (v: boolean) => void;
 };
 
 export function ReportModal({
@@ -40,6 +44,10 @@ export function ReportModal({
   singleDate,
   damga,
   pdfTip,
+  giderDahil,
+  onGiderDahil,
+  giderCikar,
+  onGiderCikar,
 }: Props) {
   const [hazirlaniyor, setHazirlaniyor] = useState(false);
   const [gonderSec, setGonderSec] = useState(false);
@@ -95,6 +103,26 @@ export function ReportModal({
               />
             </>
           )}
+          {onGiderDahil ? (
+            <label className="flex items-center gap-1.5 rounded-lg bg-white/60 px-2 py-1.5 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={giderDahil ?? true}
+                onChange={(e) => onGiderDahil(e.target.checked)}
+              />
+              Giderleri dahil et
+            </label>
+          ) : null}
+          {onGiderCikar ? (
+            <label className="flex items-center gap-1.5 rounded-lg bg-amber-100/60 px-2 py-1.5 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={giderCikar ?? false}
+                onChange={(e) => onGiderCikar(e.target.checked)}
+              />
+              Giderleri ay sonundan çıkar
+            </label>
+          ) : null}
           <button onClick={onRefresh} className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-white">
             {t("rep_fetch")}
           </button>
@@ -114,7 +142,7 @@ export function ReportModal({
           <button
             disabled={hazirlaniyor || !rapor}
             onClick={() => {
-              window.location.href = `/api/pdf?tip=${encodeURIComponent(pdfTip ?? "z")}&baslangic=${baslangic}&bitis=${bitis}&locale=${locale}&currency=${currency}`;
+              window.location.href = `/api/pdf?tip=${encodeURIComponent(pdfTip ?? "z")}&baslangic=${baslangic}&bitis=${bitis}&locale=${locale}&currency=${currency}&giderDus=${!giderCikar}`;
             }}
             className="rounded-lg bg-rose-700 px-3 py-1.5 text-sm text-white disabled:opacity-50"
           >
@@ -163,6 +191,7 @@ export function ReportModal({
                         baslangic,
                         bitis,
                         alici: ayarlar.whatsappAlici,
+                        giderDus: !giderCikar,
                       });
                       setGonderDurum(
                         sonuc === "whatsapp-acildi"
@@ -610,12 +639,13 @@ export function TelefonModal({ open, onClose }: { open: boolean; onClose: () => 
 
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- modal açıldığında eski telefon bilgisini temizle
     setBilgi(null);
     fetch("/api/telefon")
       .then((r) => r.json())
       .then((j) => setBilgi(j as TelefonBilgi))
       .catch(() => undefined);
-  }, [open ]);
+  }, [open]);
 
   useEffect(() => {
     const yakala = (e: Event) => {

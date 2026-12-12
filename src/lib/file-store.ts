@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { Ayarlar, Kayit, SohbetMesaji } from "./types";
+import type { Ayarlar, Gider, HizmetFiyat, Kayit, SohbetMesaji } from "./types";
 import { addDays, addMonths, round2, toISODate } from "./format";
 
 /**
@@ -114,7 +114,7 @@ function migrateOnce(): Promise<void> {
             continue; // bu kaynakta veri yok, sonrakine bak
           }
           await fs.mkdir(hedef, { recursive: true });
-          for (const dosya of ["kayitlar.json", "ayarlar.json", "sohbet.json"]) {
+          for (const dosya of ["kayitlar.json", "ayarlar.json", "sohbet.json", "hizmetler.json"]) {
             try {
               await fs.copyFile(path.join(kaynak, dosya), path.join(hedef, dosya));
             } catch {
@@ -163,7 +163,34 @@ async function readJson<T>(name: string, fallback: T): Promise<T> {
   }
 }
 
-async function writeJsonAtomic(name: string, value: unknown): Promise<void> {
+/**
+ * Windows'ta virüs tarayıcı/indeksleyici hedef dosyayı kısa süre kilitleyebilir;
+ * rename EPERM/EBUSY/EEXIST ile düşer. Kısa bekleyip tekrar dene, olmazsa
+ * hedefi silip yeniden adlandır (tek dosya, veri kaybı riski yok: tmp tam yazıldı).
+ */
+async function renameDayanikli(tmp: string, full: string): Promise<void> {
+  for (let i = 0; i < 5; i++) {
+    try {
+      await fs.rename(tmp, full);
+      return;
+    } catch (err) {
+      const kod = (err as NodeJS.ErrnoException).code ?? "";
+      if (!["EPERM", "EBUSY", "EACCES", "EEXIST"].includes(kod)) throw err;
+      if (i === 4) {
+        try {
+          await fs.unlink(full);
+        } catch {
+          /* hedef zaten yoksa sorun değil */
+        }
+        await fs.rename(tmp, full);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 40 * (i + 1)));
+    }
+  }
+}
+
+export async function writeJsonAtomic(name: string, value: unknown): Promise<void> {
   await ensureDirs();
   const full = path.join(dataDir(), name);
   const tmp = `${full}.${process.pid}.tmp`;
@@ -176,7 +203,7 @@ async function writeJsonAtomic(name: string, value: unknown): Promise<void> {
   } catch {
     /* ilk yazım, yedeklenecek eski dosya yok */
   }
-  await fs.rename(tmp, full);
+  await renameDayanikli(tmp, full);
   // Her yazımda hafif yedek (günde 1 kez tam yedek)
   await maybeDailyBackup().catch(() => undefined);
 }
@@ -187,10 +214,11 @@ async function maybeDailyBackup() {
   if (lastBackupDay === today) return;
   lastBackupDay = today;
   try {
-    const [kayitlar, ayarlar, mesajlar] = await Promise.all([
+    const [kayitlar, ayarlar, mesajlar, hizmetler] = await Promise.all([
       readJson("kayitlar.json", null as unknown),
       readJson("ayarlar.json", null as unknown),
       readJson("sohbet.json", null as unknown),
+      readJson("hizmetler.json", null as unknown),
     ]);
     if (!kayitlar && !ayarlar) return;
     const file = path.join(backupDir(), `yedek-${today}.json`);
@@ -202,7 +230,7 @@ async function maybeDailyBackup() {
     }
     await fs.writeFile(
       file,
-      JSON.stringify({ tarih: new Date().toISOString(), kayitlar, ayarlar, mesajlar }, null, 2),
+      JSON.stringify({ tarih: new Date().toISOString(), kayitlar, ayarlar, mesajlar, hizmetler }, null, 2),
       "utf-8",
     );
     // 90 günden eski yedekleri temizle
@@ -217,9 +245,10 @@ async function maybeDailyBackup() {
   }
 }
 
-function seedAyarlar(today: string): Ayarlar {
+function seedAyarlar(today: string, kullaniciId?: string): Ayarlar {
   return {
     id: 1,
+    kullaniciId: kullaniciId || "",
     isletmeAdi: "Mavi Dükkan Defteri",
     kiraTutari: 150000,
     kiraPeriyodu: 6,
@@ -233,7 +262,7 @@ function seedAyarlar(today: string): Ayarlar {
   };
 }
 
-function seedKayitlar(today: string): Kayit[] {
+function seedKayitlar(today: string, kullaniciId?: string): Kayit[] {
   const d = (offset: number) => addDays(today, offset);
   const ham: Array<[string, string, Kayit["kategori"], number, number, Kayit["odemeTipi"]]> = [
     [d(-12), "Açılış nakit hizmet", "Hizmet", 8200, 0, "Nakit"],
@@ -265,14 +294,16 @@ function seedKayitlar(today: string): Kayit[] {
     odemeTipi,
     kasaEtkisi: round2(gelir - gider),
     olusturmaZamani: now,
+    kullaniciId: kullaniciId || "",
   }));
 }
 
-function seedMesaj(): SohbetMesaji[] {
+function seedMesaj(kullaniciId?: string): SohbetMesaji[] {
   return [
     {
       id: crypto.randomUUID(),
       rol: "assistant",
+      kullaniciId: kullaniciId || "",
       icerik:
         "Merhaba, ben Defterdar — dijital muhasebeciniz. Deftere doğal dille kayıt girebilirim, gün sonu ve Z raporu hazırlarım.\n\nÖrnekler:\n• \"Bugün 5.000 TL nakit hizmet yaptım\"\n• \"12.03.2024 tarihinde 2.000 TL kart hizmet\" (geçmişe de yazabilirsiniz)\n• \"Elektrik faturası 1.250 TL kart ile ödedim\"\n• \"Bu ayın kar-zarar durumu ne?\"\n• \"1-15 arası Z raporu al\"",
       olusturmaZamani: new Date().toISOString(),
@@ -280,16 +311,17 @@ function seedMesaj(): SohbetMesaji[] {
   ];
 }
 
-export async function fileGetAll(): Promise<{ kayitlar: Kayit[]; ayarlar: Ayarlar; mesajlar: SohbetMesaji[] }> {
+export async function fileGetAll(kullaniciId?: string): Promise<{ kayitlar: Kayit[]; ayarlar: Ayarlar; mesajlar: SohbetMesaji[] }> {
   await ensureDirs();
   const today = toISODate();
-  let kayitlar = await readJson<Kayit[] | null>("kayitlar.json", null);
-  let ayarlar = await readJson<Ayarlar | null>("ayarlar.json", null);
-  let mesajlar = await readJson<SohbetMesaji[] | null>("sohbet.json", null);
+  const k = kullaniciId || "__global__";
+  let kayitlar = await readJson<Kayit[] | null>(`kayitlar-${k}.json`, null);
+  let ayarlar = await readJson<Ayarlar | null>(`ayarlar-${k}.json`, null);
+  let mesajlar = await readJson<SohbetMesaji[] | null>(`sohbet-${k}.json`, null);
 
   let yaz = false;
   if (!ayarlar) {
-    ayarlar = seedAyarlar(today);
+    ayarlar = seedAyarlar(today, kullaniciId);
     yaz = true;
   } else if (!ayarlar.aiMotor || !ayarlar.ollamaModel || !ayarlar.whatsappAlici) {
     // Eski dosyada yeni alanlar yoksa ezmeden tamamla.
@@ -299,18 +331,18 @@ export async function fileGetAll(): Promise<{ kayitlar: Kayit[]; ayarlar: Ayarla
     yaz = true;
   }
   if (!kayitlar) {
-    kayitlar = seedKayitlar(today);
+    kayitlar = seedKayitlar(today, kullaniciId);
     yaz = true;
   }
   if (!mesajlar) {
-    mesajlar = seedMesaj();
+    mesajlar = seedMesaj(kullaniciId);
     yaz = true;
   }
   if (yaz) {
     await Promise.all([
-      writeJsonAtomic("kayitlar.json", kayitlar),
-      writeJsonAtomic("ayarlar.json", ayarlar),
-      writeJsonAtomic("sohbet.json", mesajlar),
+      writeJsonAtomic(`kayitlar-${k}.json`, kayitlar),
+      writeJsonAtomic(`ayarlar-${k}.json`, ayarlar),
+      writeJsonAtomic(`sohbet-${k}.json`, mesajlar),
     ]);
   }
   const sirali = [...kayitlar].sort((a, b) => a.tarih.localeCompare(b.tarih));
@@ -323,26 +355,60 @@ export async function fileSaveAll(
   kayitlar: Kayit[],
   ayarlar: Ayarlar,
   mesajlar: SohbetMesaji[],
+  kullaniciId?: string,
 ): Promise<void> {
   // Sohbeti 500 mesajda buda (hafıza şişmesin ama kaybolmasın)
   const kirpilmis = mesajlar.slice(-500);
+  const k = kullaniciId || "__global__";
   await Promise.all([
-    writeJsonAtomic("kayitlar.json", kayitlar),
-    writeJsonAtomic("ayarlar.json", ayarlar),
-    writeJsonAtomic("sohbet.json", kirpilmis),
+    writeJsonAtomic(`kayitlar-${k}.json`, kayitlar),
+    writeJsonAtomic(`ayarlar-${k}.json`, ayarlar),
+    writeJsonAtomic(`sohbet-${k}.json`, kirpilmis),
   ]);
 }
 
-export async function fileSaveKayitlar(kayitlar: Kayit[]): Promise<void> {
-  await writeJsonAtomic("kayitlar.json", kayitlar);
+export async function fileSaveKayitlar(kayitlar: Kayit[], kullaniciId?: string): Promise<void> {
+  const k = kullaniciId || "__global__";
+  await writeJsonAtomic(`kayitlar-${k}.json`, kayitlar);
 }
 
-export async function fileSaveAyarlar(ayarlar: Ayarlar): Promise<void> {
-  await writeJsonAtomic("ayarlar.json", ayarlar);
+export async function fileSaveAyarlar(ayarlar: Ayarlar, kullaniciId?: string): Promise<void> {
+  const k = kullaniciId || "__global__";
+  await writeJsonAtomic(`ayarlar-${k}.json`, ayarlar);
 }
 
-export async function fileSaveMesajlar(mesajlar: SohbetMesaji[]): Promise<void> {
-  await writeJsonAtomic("sohbet.json", mesajlar.slice(-500));
+export async function fileSaveMesajlar(mesajlar: SohbetMesaji[], kullaniciId?: string): Promise<void> {
+  const k = kullaniciId || "__global__";
+  await writeJsonAtomic(`sohbet-${k}.json`, mesajlar.slice(-500));
+}
+
+function gecerliHizmetler(raw: unknown): HizmetFiyat[] {
+  if (!Array.isArray(raw)) return [];
+  const list: HizmetFiyat[] = [];
+  for (const item of raw) {
+    const h = item as Partial<HizmetFiyat>;
+    const ad = String(h?.ad ?? "").trim();
+    const fiyat = Number(h?.fiyat);
+    if (!ad || !Number.isFinite(fiyat)) continue;
+    list.push({
+      id: typeof h.id === "string" && h.id ? h.id : crypto.randomUUID(),
+      ad,
+      fiyat: round2(Math.max(0, fiyat)),
+    });
+  }
+  return list;
+}
+
+/** Hizmet fiyat listesi (dosya modu; DB'den bağımsız kalıcı). */
+export async function fileGetHizmetler(kullaniciId?: string): Promise<HizmetFiyat[]> {
+  const k = kullaniciId || "__global__";
+  const raw = await readJson<unknown>(`hizmetler-${k}.json`, []);
+  return gecerliHizmetler(raw);
+}
+
+export async function fileSaveHizmetler(hizmetler: HizmetFiyat[], kullaniciId?: string): Promise<void> {
+  const k = kullaniciId || "__global__";
+  await writeJsonAtomic(`hizmetler-${k}.json`, gecerliHizmetler(hizmetler));
 }
 
 /** Ayna: DB başarılı olduğunda dosyaya da yedekle (çift katman). */
@@ -350,17 +416,19 @@ export async function mirrorToFile(
   kayitlar: Kayit[],
   ayarlar: Ayarlar,
   mesajlar?: SohbetMesaji[],
+  kullaniciId?: string,
 ): Promise<void> {
   try {
     await ensureDirs();
     // Sessiz ayna: günlük yedeği tetiklemeden hızlı yaz
+    const k = kullaniciId || "__global__";
     await Promise.all([
-      fs.writeFile(path.join(dataDir(), "kayitlar.json"), JSON.stringify(kayitlar, null, 2), "utf-8").catch(() => undefined),
-      fs.writeFile(path.join(dataDir(), "ayarlar.json"), JSON.stringify(ayarlar, null, 2), "utf-8").catch(() => undefined),
+      fs.writeFile(path.join(dataDir(), `kayitlar-${k}.json`), JSON.stringify(kayitlar, null, 2), "utf-8").catch(() => undefined),
+      fs.writeFile(path.join(dataDir(), `ayarlar-${k}.json`), JSON.stringify(ayarlar, null, 2), "utf-8").catch(() => undefined),
       ...(mesajlar
         ? [
             fs
-              .writeFile(path.join(dataDir(), "sohbet.json"), JSON.stringify(mesajlar.slice(-500), null, 2), "utf-8")
+              .writeFile(path.join(dataDir(), `sohbet-${k}.json`), JSON.stringify(mesajlar.slice(-500), null, 2), "utf-8")
               .catch(() => undefined),
           ]
         : []),
@@ -400,4 +468,40 @@ export async function hafizaDurumu(): Promise<{
     veriKlasoru: dataDir(),
     groqAktif: Boolean(process.env.GROQ_API_KEY),
   };
+}
+
+/** Ayrı gider kayıtları (dosya modu). */
+function gecerliGider(raw: unknown): Gider[] {
+  if (!Array.isArray(raw)) return [];
+  const list: Gider[] = [];
+  for (const item of raw) {
+    const g = item as Partial<Gider>;
+    const tarih = String(g?.tarih || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tarih)) continue;
+    const tutar = Number(g?.tutar);
+    if (!Number.isFinite(tutar)) continue;
+    list.push({
+      id: typeof g.id === "string" && g.id ? g.id : crypto.randomUUID(),
+      tarih,
+      aciklama: String(g?.aciklama || "Gider").trim() || "Gider",
+      kategori: String(g?.kategori || "Diğer").trim() || "Diğer",
+      tutar: round2(Math.max(0, tutar)),
+      odemeTipi: g?.odemeTipi === "Kart" ? "Kart" : g?.odemeTipi === "Havale" ? "Havale" : "Nakit",
+      olusturmaZamani: typeof g?.olusturmaZamani === "string" && g.olusturmaZamani ? g.olusturmaZamani : new Date().toISOString(),
+      kullaniciId: typeof g?.kullaniciId === "string" ? g.kullaniciId : "",
+    });
+  }
+  return list;
+}
+
+export async function fileGetGiderler(kullaniciId?: string): Promise<Gider[]> {
+  await ensureDirs();
+  const k = kullaniciId || "__global__";
+  const raw = await readJson<unknown>(`giderler-${k}.json`, []);
+  return gecerliGider(raw).sort((a, b) => a.tarih.localeCompare(b.tarih));
+}
+
+export async function fileSaveGiderler(giderler: Gider[], kullaniciId?: string): Promise<void> {
+  const k = kullaniciId || "__global__";
+  await writeJsonAtomic(`giderler-${k}.json`, gecerliGider(giderler));
 }

@@ -2,15 +2,23 @@ import { NextResponse } from "next/server";
 import { promises as fs } from "node:fs";
 import { getInitData, restoreSnapshot } from "@/lib/data";
 import { fileGetAll, getBackupDir, hafizaDurumu } from "@/lib/file-store";
+import { korumalıOturum } from "@/lib/auth";
 import type { Ayarlar, Kayit, SohbetMesaji } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
+async function kullaniciIle(request: Request): Promise<string | null> {
+  const kullanici = await korumalıOturum(request);
+  return kullanici?.id ?? null;
+}
+
 // GET: hafıza durumu + tam yedek JSON indir (?indir=1)
 export async function GET(request: Request) {
+  const kullaniciId = await kullaniciIle(request);
+  if (!kullaniciId) return NextResponse.json({ error: "giris-gerekli" }, { status: 401 });
   const url = new URL(request.url);
   if (url.searchParams.get("indir") === "1") {
-    const data = await fileGetAll();
+    const data = await fileGetAll(kullaniciId);
     const body = JSON.stringify(
       { uygulama: "Mgroq Defter", tarih: new Date().toISOString(), ...data },
       null,
@@ -37,6 +45,8 @@ export async function GET(request: Request) {
 
 // POST: yedek geri yükle {kayitlar, ayarlar, mesajlar}
 export async function POST(request: Request) {
+  const kullaniciId = await kullaniciIle(request);
+  if (!kullaniciId) return NextResponse.json({ error: "giris-gerekli" }, { status: 401 });
   try {
     const body = (await request.json()) as {
       kayitlar?: unknown;
@@ -46,12 +56,13 @@ export async function POST(request: Request) {
     if (!Array.isArray(body.kayitlar) || typeof body.ayarlar !== "object" || !body.ayarlar) {
       return NextResponse.json({ error: "Geçersiz yedek dosyası" }, { status: 400 });
     }
-    const mevcut = await getInitData();
+    const mevcut = await getInitData(kullaniciId);
     await restoreSnapshot({
       kayitlar: body.kayitlar as Kayit[],
       ayarlar: body.ayarlar as Ayarlar,
       mesajlar: Array.isArray(body.mesajlar) ? (body.mesajlar as SohbetMesaji[]) : mevcut.mesajlar,
-    });
+      hizmetler: mevcut.hizmetler,
+    }, kullaniciId);
     const durum = await hafizaDurumu();
     return NextResponse.json({ ok: true, ...durum });
   } catch (e) {

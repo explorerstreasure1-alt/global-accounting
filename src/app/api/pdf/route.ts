@@ -4,6 +4,7 @@ import { buildRapor, monthRange } from "@/lib/reports";
 import { toISODate } from "@/lib/format";
 import { raporBasligi } from "@/lib/excel";
 import { raporPdfUret } from "@/lib/rapor-pdf";
+import { korumalıOturum } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +19,8 @@ const DAMGA: Record<string, Record<string, string>> = {
 };
 
 export async function GET(request: Request) {
+  const kullanici = await korumalıOturum(request);
+  if (!kullanici) return NextResponse.json({ error: "giris-gerekli" }, { status: 401 });
   const url = new URL(request.url);
   const tip = url.searchParams.get("tip") || "z";
   const today = toISODate();
@@ -27,9 +30,10 @@ export async function GET(request: Request) {
   const bitis = url.searchParams.get("bitis") || (tip === "gunsonu" ? today : month.bitis);
   const locale = url.searchParams.get("locale") || "tr";
   const currency = url.searchParams.get("currency") || "TRY";
+  const giderDus = url.searchParams.get("giderDus") !== "false";
 
-  const [kayitlar, ayarlar] = await Promise.all([listKayitlar(), getAyarlar()]);
-  const rapor = buildRapor(kayitlar, ayarlar, baslangic, bitis);
+  const [kayitlar, ayarlar] = await Promise.all([listKayitlar(kullanici.id), getAyarlar(kullanici.id)]);
+  const rapor = buildRapor(kayitlar, ayarlar, baslangic, bitis, { giderDus });
   const damgaMap = DAMGA[locale] ?? DAMGA.tr;
   const pdf = await raporPdfUret(rapor, ayarlar, raporBasligi(tip, locale), damgaMap[tip] ?? "RAPOR", { locale, currency });
   const filename = `${raporBasligi(tip).replace(/ /g, "-")}-${baslangic}-${bitis}.pdf`;

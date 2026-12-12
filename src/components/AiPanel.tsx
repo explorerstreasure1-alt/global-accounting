@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import type { SohbetMesaji, Uyari } from "@/lib/types";
 import { useLanguage } from "@/lib/i18n/LanguageContext";
 
+type Ek = { id: string; ad: string; resim: boolean; url: string };
+
 type Props = {
   mesajlar: SohbetMesaji[];
   uyarilar: Uyari[];
   busy: boolean;
-  onSend: (text: string) => Promise<void>;
+  onSend: (text: string, files?: string[]) => Promise<void>;
   onClear: () => Promise<void>;
 };
 
@@ -36,6 +38,10 @@ export function AiPanel({ mesajlar, uyarilar, busy, onSend, onClear }: Props) {
   const [listening, setListening] = useState(false);
   const [temizleKurulu, setTemizleKurulu] = useState(false);
   const [sesDurum, setSesDurum] = useState<string | null>(null);
+  const [ekler, setEkler] = useState<Ek[]>([]);
+  const [fotoHata, setFotoHata] = useState<string | null>(null);
+  const [fotoYukleniyor, setFotoYukleniyor] = useState(false);
+  const dosyaRef = useRef<HTMLInputElement>(null);
   const recRef = useRef<BrowserSpeech | null>(null);
   const sesAktifRef = useRef(false);
   const sesSonTarihRef = useRef(0);
@@ -73,9 +79,74 @@ export function AiPanel({ mesajlar, uyarilar, busy, onSend, onClear }: Props) {
 
   async function submit(raw?: string) {
     const value = (raw ?? text).trim();
-    if (!value || busy) return;
+    if ((!value && ekler.length === 0) || busy || fotoYukleniyor) return;
+    const gonderilecek = ekler.map((e) => e.url);
     setText("");
-    await onSend(value);
+    setEkler([]);
+    setFotoHata(null);
+    await onSend(value, gonderilecek.length ? gonderilecek : undefined);
+  }
+
+  function dosyaOku(file: File): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("okunamadi"));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /** Telefon fotoğrafları büyük olur; yapay zekâya göndermeden önce küçültüp JPEG'e çevir. */
+  async function kucultFoto(file: File): Promise<string> {
+    const dataUrl = await dosyaOku(file);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("resim"));
+      i.src = dataUrl;
+    });
+    const MAKS = 1600;
+    const oran = Math.min(1, MAKS / Math.max(img.width || MAKS, img.height || MAKS));
+    const genislik = Math.max(1, Math.round((img.width || MAKS) * oran));
+    const yukseklik = Math.max(1, Math.round((img.height || MAKS) * oran));
+    const canvas = document.createElement("canvas");
+    canvas.width = genislik;
+    canvas.height = yukseklik;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return dataUrl;
+    ctx.drawImage(img, 0, 0, genislik, yukseklik);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  }
+
+  /** Seçilen dosyaları hazırlar: görseller küçültülür, PDF/metin olduğu gibi eklenir. */
+  async function dosyaHazirla(file: File): Promise<Ek> {
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    const isMetin = file.type.startsWith("text/") || /\.(txt|csv)$/i.test(file.name);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    if (isPdf || isMetin) {
+      if (file.size > 8 * 1024 * 1024) throw new Error("buyuk");
+      return { id, ad: file.name || "belge.pdf", resim: false, url: await dosyaOku(file) };
+    }
+    if (!file.type.startsWith("image/") || file.size > 20 * 1024 * 1024) throw new Error("tur");
+    return { id, ad: file.name || "defter.jpg", resim: true, url: await kucultFoto(file) };
+  }
+
+  async function dosyaSec(secilen: File[]) {
+    if (!secilen.length) return;
+    setFotoHata(null);
+    setFotoYukleniyor(true);
+    try {
+      const kalan = Math.max(0, 3 - ekler.length);
+      const yeni: Ek[] = [];
+      for (const file of secilen.slice(0, kalan)) {
+        yeni.push(await dosyaHazirla(file));
+      }
+      if (yeni.length) setEkler((prev) => [...prev, ...yeni].slice(0, 3));
+    } catch {
+      setFotoHata(t("ai_fotoHata"));
+    } finally {
+      setFotoYukleniyor(false);
+    }
   }
 
   function finishVoiceSession() {
@@ -297,6 +368,34 @@ export function AiPanel({ mesajlar, uyarilar, busy, onSend, onClear }: Props) {
         ))}
       </div>
 
+      {ekler.length ? (
+        <div className="no-print mx-3 mb-1 space-y-1">
+          {ekler.map((e) => (
+            <div key={e.id} className="flex items-center gap-2 rounded-2xl bg-white/8 p-2 ring-1 ring-white/10">
+              {e.resim ? (
+                <img src={e.url} alt={e.ad} className="h-14 w-14 shrink-0 rounded-xl object-cover ring-1 ring-white/20" />
+              ) : (
+                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-white/10 text-2xl">📄</span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12px] text-slate-200">{e.ad}</p>
+                <p className="text-[11px] text-teal-200">{fotoYukleniyor ? t("ai_fotoOkuma") : t("ai_fotoHazir")}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEkler((prev) => prev.filter((x) => x.id !== e.id))}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/10 text-xs hover:bg-white/20"
+                title={t("ai_fotoKaldir")}
+                aria-label={t("ai_fotoKaldir")}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {fotoHata ? <p className="no-print px-4 pb-1 text-[11px] text-rose-300">⚠️ {fotoHata}</p> : null}
+
       <form
         className="no-print m-3 flex items-end gap-2 rounded-2xl bg-white/8 p-2 ring-1 ring-white/10"
         onSubmit={(e) => {
@@ -318,6 +417,28 @@ export function AiPanel({ mesajlar, uyarilar, busy, onSend, onClear }: Props) {
           placeholder={t("ai_examplePh")}
           className="min-h-[44px] flex-1 resize-none bg-transparent px-2 py-1 text-sm text-white outline-none placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-60"
         />
+        <input
+          ref={dosyaRef}
+          type="file"
+          multiple
+          accept="image/*,application/pdf,.pdf,.txt,.csv,text/plain,text/csv"
+          className="hidden"
+          onChange={(e) => {
+            const secilen = Array.from(e.target.files ?? []);
+            e.target.value = "";
+            void dosyaSec(secilen);
+          }}
+        />
+        <button
+          type="button"
+          disabled={busy || fotoYukleniyor}
+          onClick={() => dosyaRef.current?.click()}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-lg hover:bg-white/20 disabled:opacity-40"
+          title={t("ai_foto")}
+          aria-label={t("ai_foto")}
+        >
+          📎
+        </button>
         <button
           type="button"
           onClick={startVoice}
@@ -330,7 +451,7 @@ export function AiPanel({ mesajlar, uyarilar, busy, onSend, onClear }: Props) {
         </button>
         <button
           type="submit"
-          disabled={busy || !text.trim()}
+          disabled={busy || fotoYukleniyor || (!text.trim() && ekler.length === 0)}
           className="grid h-10 w-10 place-items-center rounded-xl bg-teal-400 text-lg text-slate-900 disabled:opacity-40"
         >
           ➤

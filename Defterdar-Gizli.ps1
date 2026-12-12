@@ -6,7 +6,7 @@
 $ErrorActionPreference = "SilentlyContinue"
 $proje = Split-Path $MyInvocation.MyCommand.Path -Parent
 Set-Location $proje
-$port = 3001
+$port = 3002
 
 $durum   = Join-Path $env:TEMP "defterdar-$port.durum"   # "calisiyor|<tarih>"
 $pidKayit = Join-Path $env:TEMP "defterdar-$port.pid"    # sunucu PID
@@ -21,7 +21,7 @@ function Test-Sunucu([int]$p) {
     try {
       $c.Connect("127.0.0.1", $p)
       $s = $c.GetStream(); $s.ReadTimeout = 4000; $s.WriteTimeout = 4000
-      $istek = [Text.Encoding]::ASCII.GetBytes("GET /api/ping HTTP/1.1`r`nHost: localhost`r`nConnection: close`r`n`r`n")
+      $istek = [Text.Encoding]::ASCII.GetBytes("GET /api/ping HTTP/1.1`r`nHost: 127.0.0.1`r`nConnection: close`r`n`r`n")
       $s.Write($istek, 0, $istek.Length)
       $buf = New-Object byte[] 16
       $n = $s.Read($buf, 0, 16)
@@ -41,12 +41,12 @@ if (-not (Get-Command node -ErrorAction SilentlyContinue)) { exit 1 }
 if (-not (Test-Path (Join-Path $proje "node_modules"))) { & npm install --no-audit --no-fund >$null 2>&1 }
 if (-not (Test-Path (Join-Path $proje ".next\BUILD_ID"))) { & npm run build >$null 2>&1 }
 
-# 3) Firewall izni: SADECE bir kez kurulur (her tiklamada yeni kural eklemiyordu)
+# 3) Firewall: netsh kurali EKLENMEZ (node.exe icin Windows'ta zaten izin var;
+#    telefon/LAN erisimi bu sayede calisir). Eski birikmis kurallari
+#    Defterdar-Duvar-Temizle.bat ile silebilirsin.
 if (-not (Test-Path $duvar)) {
-  netsh advfirewall firewall add rule name="Defterdar" dir=in action=allow protocol=TCP localport=$port >$null 2>&1
   Set-Content -Path $duvar -Value (Get-Date -Format o) -Encoding UTF8
 }
-
 # 4) Sunucu gercekten ayakta mi?
 $calisiyor = Test-Sunucu $port
 
