@@ -12,7 +12,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: sonuc.hata }, { status: 400 });
     }
     return NextResponse.json({ ok: true, kullanici: sonuc.kullanici });
-  } catch {
+  } catch (err) {
     return NextResponse.json({ error: "Kayıt işlemi başarısız oldu." }, { status: 500 });
   }
 }

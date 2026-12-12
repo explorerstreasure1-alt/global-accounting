@@ -4,7 +4,7 @@
  * oturumlar httpOnly çerezle tutulur; session dosya/DB katmanında saklanır.
  */
 
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { db, hasDatabase } from "@/db";
 import { eq } from "drizzle-orm";
@@ -28,12 +28,7 @@ export type Oturum = {
 /** Şifreyi pbkdf2 ile hash'le: tuz$iterasyon$hash. */
 export function sifreHashle(sifre: string): string {
   const tuz = randomBytes(16).toString("hex");
-  const hash = randomBytes(PBKDF2_KEYLEN).toString("hex"); // placeholder overwrite
-  const derived = (() => {
-    const buf = Buffer.alloc(PBKDF2_KEYLEN);
-    // pbkdf2Sync senkron, dört parametreli: (şifre, tuz, iterations, keylen, digest)
-    return require("node:crypto").pbkdf2Sync(sifre, tuz, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, "sha512").toString("hex");
-  })();
+  const derived = pbkdf2Sync(sifre, tuz, PBKDF2_ITERATIONS, PBKDF2_KEYLEN, "sha512").toString("hex");
   return `${tuz}$${PBKDF2_ITERATIONS}$${derived}`;
 }
 
@@ -44,9 +39,7 @@ export function sifreDogru(sifre: string, sakliHash: string): boolean {
   const [tuz, iterStr, hash] = parcalar;
   const iter = Number(iterStr);
   if (!tuz || !Number.isFinite(iter) || !hash) return false;
-  const deneme = require("node:crypto")
-    .pbkdf2Sync(sifre, tuz, iter, PBKDF2_KEYLEN, "sha512")
-    .toString("hex");
+  const deneme = pbkdf2Sync(sifre, tuz, iter, PBKDF2_KEYLEN, "sha512").toString("hex");
   return timingSafeEqual(Buffer.from(deneme, "hex"), Buffer.from(hash, "hex"));
 }
 
